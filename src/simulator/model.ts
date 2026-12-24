@@ -7,12 +7,14 @@ import {
   alignMarket,
   buyDipTiers,
   buyDipsWithSignals,
+  checkPurchasesFit,
   daysInMonth,
   dollarCostAveraging,
   fallFromHigh,
   formatDate,
   lumpSum,
   parseDate,
+  simpleDipLevels,
   simulate,
   type AfterNewHigh,
   type Day,
@@ -153,7 +155,7 @@ export interface DipDetails {
   /** Fall below the high on each day from the start day (0 on new-high days), from the engine's own helper. */
   falls: { date: IsoDate; high: number; fall: number }[]
   /** One dashed line per tier: the fall (a fraction) and what the line is called. */
-  tiers: { fall: number; label: string }[]
+  tiers: { fall: number; label: string; share: string }[]
   high: HighKind
 }
 
@@ -285,15 +287,12 @@ export function runSimulation(snapshot: Snapshot, input: SimInputs): { ok: true;
       sim = { lumpSum: lump, dollarCostAveraging: dca, buyDips: dips }
       signals = dips.signals
     }
-    const tooSmall = Math.round(amount.value * 100) < Math.max(sim.dollarCostAveraging.purchases.length, parts ?? 0)
-    if (tooSmall) {
-      return { ok: false, message: 'This amount is too small: it cannot be split so that every purchase is at least 0.01 RMB. Use a larger amount, fewer parts or a shorter period.' }
-    }
+    checkPurchasesFit(amount.value, Math.max(sim.dollarCostAveraging.purchases.length, parts ?? 0))
     const falls = fallFromHigh(days, startText, { high })
     const lines =
       plan === 'simple'
-        ? signalLevels(dipPercent! / 100, parts!).map((fall) => ({ fall, label: `${pctText(fall)} · 1/${parts}` }))
-        : tiers.map((t) => ({ fall: t.fall, label: `${pctText(t.fall)} · ${t.share}%` }))
+        ? simpleDipLevels(dipPercent! / 100, parts!).map((fall) => ({ fall, label: `${pctText(fall)} · 1/${parts}`, share: `1/${parts}` }))
+        : tiers.map((t) => ({ fall: t.fall, label: `${pctText(t.fall)} · ${t.share}%`, share: `${t.share}%` }))
     const executed = (r: StrategyResult) => r.purchases.filter((p) => p.rmb > 0)
     return {
       ok: true,
@@ -319,16 +318,6 @@ export function runSimulation(snapshot: Snapshot, input: SimInputs): { ok: true;
     if (e instanceof CalcError) return { ok: false, message: e.message }
     throw e
   }
-}
-
-/** The fall at each level of the Simple plan: 1, 2, ... times the dip size, leaving out a level at or below zero (as the engine does). */
-function signalLevels(dip: number, parts: number): number[] {
-  const out: number[] = []
-  for (let k = 1; k <= parts; k++) {
-    if (1 - k * dip <= 0) break
-    out.push(k * dip)
-  }
-  return out
 }
 
 /** The words for what happened to a signal. */

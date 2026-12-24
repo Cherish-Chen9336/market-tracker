@@ -253,6 +253,32 @@ export function buyDipTiers(days: Day[], startDate: IsoDate, amount: number, opt
 }
 
 /**
+ * The falls at which the Simple plan buys: 1, 2, ... times the dip size, one per part, leaving out a
+ * level at or below zero (it can never be reached). The one place this is worked out; the screen only shows it.
+ */
+export function simpleDipLevels(dip: number, parts: number): number[] {
+  const out: number[] = []
+  for (let k = 1; k <= parts; k++) {
+    if (1 - k * dip <= 0) break
+    out.push(k * dip)
+  }
+  return out
+}
+
+/**
+ * Every purchase must be at least 0.01 RMB: the amount, in whole cents, must cover the number of
+ * purchases. Throws `invalid-input` with a plain message when it does not.
+ */
+export function checkPurchasesFit(amount: number, purchaseCount: number): void {
+  if (Math.round(amount * 100) < purchaseCount) {
+    throw new CalcError(
+      'invalid-input',
+      'This amount is too small: it cannot be split so that every purchase is at least 0.01 RMB. Use a larger amount, fewer parts or a shorter period.',
+    )
+  }
+}
+
+/**
  * The Simple plan (`buyDips`) run through the same signal loop, with its own cut into `parts`
  * parts, one part per level at 1, 2, ... times the dip size. Same purchases as `buyDips`, plus the
  * signal list. Tests compare the two on many inputs.
@@ -273,10 +299,6 @@ export function buyDipsWithSignals(
     throw new CalcError('invalid-input', 'The dip size must be above 0% and below 100%.')
   }
   const s = resolveStart(days, startDate)
-  const rungs: Rung[] = []
-  for (let k = 1; k <= parts; k++) {
-    if (1 - k * dip <= 0) break // a level at or below zero can never be reached
-    rungs.push({ fall: k * dip, parts: 1 })
-  }
+  const rungs: Rung[] = simpleDipLevels(dip, parts).map((fall) => ({ fall, parts: 1 }))
   return runCore(days, s, { cents, startCents: 0, partCount: parts, rungs, again: true, rollingDays: null })
 }

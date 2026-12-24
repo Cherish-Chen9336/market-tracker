@@ -22,7 +22,7 @@ export interface SignalDay {
   lines: string[]
 }
 
-/** Signals grouped by day: several tiers on one day share one marker. Filled when anything was bought that day. */
+/** Signals grouped by day: several tiers on one day share one marker. Filled when a signal that day led to a purchase (made at the next trading close). */
 export function signalDays(output: SimOutput): SignalDay[] {
   const byDate = new Map<string, SignalDay>()
   for (const s of output.dips.signals) {
@@ -34,12 +34,48 @@ export function signalDays(output: SimOutput): SignalDay[] {
   return [...byDate.values()]
 }
 
+/** The tiers written out in one line, for the text under the falls chart: "Tiers: 5% → 20% of the money, 10% → 20%, ...". */
+export function tierKey(output: SimOutput): string {
+  const items = output.dips.tiers.map((t, i) => `${pctText(t.fall)} → ${t.share}${i === 0 ? ' of the money' : ''}`)
+  return `Tiers: ${items.join(', ')}`
+}
+
+/** Chart height used when the caller does not say, and the space the chart keeps above and below the plot. */
+export const FALLS_HEIGHT = 260
+const PLOT_TOP = 12
+const PLOT_BOTTOM = 28
+/** The least vertical room one tier label needs, in pixels (11 px text). */
+export const LABEL_ROOM = 15
+
+/** The deepest point the falls axis shows, in percent: the deepest fall or tier, up to the next multiple of 5. Set explicitly so label places can be worked out. */
+export function fallsAxisMax(output: SimOutput): number {
+  const deepest = Math.max(...output.dips.falls.map((f) => f.fall), ...output.dips.tiers.map((t) => t.fall))
+  return Math.max(5, Math.ceil((deepest * 100) / 5) * 5)
+}
+
+/**
+ * Which tier labels fit on the chart: a label is hidden when it would sit closer than `LABEL_ROOM` pixels to the last one shown
+ * (tiers at 5% and 5.01% are almost on the same line). Worked out from the fixed axis range and the chart height.
+ */
+export function visibleLabels(output: SimOutput, height = FALLS_HEIGHT): boolean[] {
+  const plot = Math.max(1, height - PLOT_TOP - PLOT_BOTTOM)
+  const max = fallsAxisMax(output)
+  let lastY = -Infinity
+  return output.dips.tiers.map((t) => {
+    const y = ((t.fall * 100) / max) * plot
+    if (y - lastY < LABEL_ROOM) return false
+    lastY = y
+    return true
+  })
+}
+
 /** "Falls from the high, and the tiers": the fall line, one dashed line per tier, one marker per signal day. 0% is at the top. */
-export function fallsOption(output: SimOutput, narrow = false) {
+export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HEIGHT) {
   const { falls, tiers } = output.dips
   const first = falls[0].date
   const last = falls[falls.length - 1].date
   const days = signalDays(output)
+  const shown = visibleLabels(output, height)
   const series: unknown[] = [
     {
       name: 'Fall from the high',
@@ -56,7 +92,10 @@ export function fallsOption(output: SimOutput, narrow = false) {
       silent: true,
       lineStyle: { width: 1, color: TIER_LINE, type: 'dashed' as const },
       itemStyle: { color: TIER_LINE },
-      endLabel: { show: true, formatter: t.label, color: TEXT, fontSize: 11, distance: 4 },
+      endLabel: { show: shown[i], formatter: t.label, color: TEXT, fontSize: 11, distance: 4 },
+      // A tier whose label would sit on top of the one above it (5% and 5.01%) gets no label on the chart (see `visibleLabels`).
+      // Nothing is lost: every tier is also written out in the keyed line under the chart (`tierKey`).
+      labelLayout: { hideOverlap: true },
       data: [
         [first, t.fall * 100],
         [last, t.fall * 100],
@@ -95,6 +134,7 @@ export function fallsOption(output: SimOutput, narrow = false) {
       type: 'value' as const,
       inverse: true,
       min: 0,
+      max: fallsAxisMax(output),
       // No axis name: on this upside-down axis it would sit on the dates. The title and the note above say what the axis is.
       axisLabel: { formatter: (v: number) => `${v}%` },
       splitLine: { lineStyle: { color: GRID_LINE, width: 1 } },
@@ -146,7 +186,8 @@ export function fallsLabel(output: SimOutput): string {
     `Line chart of how far the price-only S&P 500 closed below its high (0% at the top), from ${falls[0].date} to ${falls[falls.length - 1].date}. ` +
     `The deepest fall was ${percent(deepest.fall)} on ${deepest.date}. ` +
     `${tiers.length} dashed line${tiers.length === 1 ? '' : 's'} mark the tiers: ${tiers.map((t) => t.label).join('; ')}. ` +
-    `${signals.length} signal${signals.length === 1 ? '' : 's'} on ${days} day${days === 1 ? '' : 's'}, shown as markers: filled where something was bought, hollow where nothing was. ` +
+    `${signals.length} signal${signals.length === 1 ? '' : 's'} on ${days} day${days === 1 ? '' : 's'}, shown as markers on the signal day: filled where a signal on this day led to a purchase at the next trading close, hollow where a signal day led to no purchase. ` +
+    `${tierKey(output)}. ` +
     `Every signal, with its date, tier and outcome, is listed under "Tier signals".`
   )
 }
@@ -158,6 +199,6 @@ export function cashLabel(output: SimOutput): string {
   return (
     `Step chart of the cash waiting in the buying-dips account, in RMB, from ${formatRmb(ledger[0].cashRmb)} on ${ledger[0].date} ` +
     `to ${formatRmb(ledger[ledger.length - 1].cashRmb)} on ${ledger[ledger.length - 1].date}; the most it held was ${formatRmb(peak)}. ` +
-    `The cash after each purchase is the last column of the tables under "Purchases".`
+    `The cash left after each single purchase, also when several are made on one day, is the last column of the tables under "Purchases".`
   )
 }

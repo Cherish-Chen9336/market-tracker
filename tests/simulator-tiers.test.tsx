@@ -2,10 +2,10 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../scripts/types.ts'
 import { App } from '../src/App.tsx'
-import { alignMarket, buyDipTiers, buyDipsWithSignals, fallFromHigh, simulate, type AfterNewHigh, type HighKind, type Tier } from '../src/calc/index.ts'
+import { alignMarket, buyDipTiers, buyDipsWithSignals, fallFromHigh, simpleDipLevels, simulate, type AfterNewHigh, type HighKind, type Tier } from '../src/calc/index.ts'
 import { formatPct, formatRmb, formatRmbPlain } from '../src/format.ts'
 import { LIMITS } from '../src/simulator/SimulatorScreen.tsx'
-import { cashLabel, fallsLabel, fallsOption, signalDays } from '../src/simulator/tierChartOption.ts'
+import { cashLabel, fallsLabel, fallsOption, signalDays, tierKey, visibleLabels } from '../src/simulator/tierChartOption.ts'
 import { DEFAULTS, OUTCOME_TEXT, planLine, runSimulation, tierRows, type SimInputs } from '../src/simulator/model.ts'
 import { flat, simSnapshot, wobble } from './fixtures/sim-snapshot.ts'
 
@@ -92,12 +92,14 @@ describe('every Tiers setting reaches the engine, and the screen shows what the 
       // Purchases: dates and amounts, and the cash after each one.
       const rows = within(screen.getByTestId('purchases-buyDips')).queryAllByRole('row').slice(1)
       expect(rows).toHaveLength(engine.purchases.length)
-      const cashOn = new Map(engine.ledger.map((r) => [r.date, r.cashRmb]))
+      // The cash after each single purchase (same-day purchases each have their own balance): worked out here from the amount minus what was spent so far.
+      let spent = 0
       engine.purchases.forEach((p, i) => {
         const cells = within(rows[i]).getAllByRole('cell').map((c) => c.textContent)
         expect(cells[0]).toBe(p.date)
         expect(cells[1]).toBe(formatRmb(p.rmb))
-        expect(cells[4]).toBe(formatRmb(cashOn.get(p.date)!))
+        spent += Math.round(p.rmb * 100)
+        expect(cells[4]).toBe(formatRmb((Math.round(amount * 100) - spent) / 100))
       })
       // Every signal is in the table, with its outcome.
       const sig = within(screen.getByTestId('signals-table')).queryAllByRole('row').slice(1)
@@ -299,7 +301,7 @@ describe('the two charts and their text', () => {
     expect(fallsLabel(out)).toContain('Every signal, with its date, tier and outcome, is listed under "Tier signals"')
     expect(fallsLabel(out)).toMatch(/deepest fall was \d+\.\d% on 20\d\d-\d\d-\d\d/)
     expect(fallsLabel(out)).toContain('5 dashed lines')
-    expect(cashLabel(out)).toContain('The cash after each purchase is the last column')
+    expect(cashLabel(out)).toContain('The cash left after each single purchase')
     expect(cashLabel(out)).toContain(formatRmb(out.sim.buyDips.ledger[0].cashRmb))
   })
   it('without hovering: the signals table and the purchases (with the cash after each) are reachable with the keyboard, and the charts are named images', () => {
@@ -310,7 +312,7 @@ describe('the two charts and their text', () => {
     for (const h of ['Signal date', 'Tier (fall)', 'The high', 'The close', 'The fall', 'What happened', 'Bought on', 'Spent (RMB)']) expect(within(region).getByRole('columnheader', { name: h })).toBeTruthy()
     // The disclosures that hold the tables are the browser's own details elements: focusable, opened with Enter or Space.
     for (const name of ['Tier signals', 'Purchases']) expect(screen.getByText(name, { selector: 'summary' }).closest('details')!.open).toBe(false)
-    expect(within(screen.getByTestId('purchases-buyDips')).getByRole('columnheader', { name: /Cash left after that day's purchases/ })).toBeTruthy()
+    expect(within(screen.getByTestId('purchases-buyDips')).getByRole('columnheader', { name: /Cash left after this purchase/ })).toBeTruthy()
     expect(screen.getByTestId('falls-chart').getAttribute('data-label')).toContain('Tier signals')
     expect(screen.getByTestId('cash-chart').getAttribute('data-label')).toContain('Purchases')
   })
@@ -336,5 +338,122 @@ describe('the two charts and their text', () => {
     type('Start date', '2022-01-03')
     expect(screen.getByTestId('signals-none').textContent).toMatch(/No tier was reached/)
     expect(screen.getByTestId('sentence-buyDips').textContent).toContain('0 purchases made, 0 signals found no money left')
+  })
+})
+
+describe('step 6.2 fix round', () => {
+  const run = (over: Partial<SimInputs> = {}) => {
+    const r = runSimulation(wobble(), { ...DEFAULTS, start: '2021-01-04', ...over })
+    if (!r.ok) throw new Error(r.message)
+    return r.output
+  }
+  const active = () => (document.activeElement as HTMLElement).getAttribute('aria-label') ?? (document.activeElement as HTMLElement).textContent
+  const press = (name: string) => {
+    const b = screen.getByRole('button', { name })
+    b.focus()
+    fireEvent.click(b) // Enter or Space on a focused button is this click
+  }
+
+  it('legends: the filled dot is the signal day, money moves at the next trading close (text, screen-reader text)', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    const note = screen.getByText(/Filled dot:/).textContent!
+    expect(note).toContain('Filled dot: a signal on this day led to a purchase at the next trading close.')
+    expect(note).toContain('Hollow dot: a signal day that led to no purchase.')
+    const label = fallsLabel(run())
+    expect(label).toContain('filled where a signal on this day led to a purchase at the next trading close, hollow where a signal day led to no purchase')
+  })
+  it('the Purchases table shows the balance after each single purchase (80,000 / 60,000 / 40,000 on one day)', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    const rows = within(screen.getByTestId('purchases-buyDips')).queryAllByRole('row').slice(1)
+    const cells = rows.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent))
+    expect(cells[0][0]).toBe(cells[1][0])
+    expect(cells[1][0]).toBe(cells[2][0])
+    expect(cells.slice(0, 3).map((c) => c[4])).toEqual([formatRmb(80000), formatRmb(60000), formatRmb(40000)])
+    // The same numbers come from the calculation code.
+    expect(run().purchases.buyDips.slice(0, 3).map((p) => p.cashAfterRmb)).toEqual([80000, 60000, 40000])
+  })
+  it('each Purchases scroll box can be reached with the keyboard and has a name', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    for (const name of ['Lump sum', 'Dollar-cost averaging', 'Buying dips']) {
+      const region = screen.getByRole('region', { name: `${name} purchases table` })
+      expect(region.tabIndex).toBe(0)
+      expect(within(region).getByRole('columnheader', { name: /Cash left after this purchase/ })).toBeTruthy()
+    }
+  })
+  it('tier editor: rows keep their own text and focus follows the keyboard (remove middle, remove last, add the eighth, remove all)', () => {
+    open(wobble())
+    const fall = (n: number) => screen.getByLabelText(`Tier ${n} fall (%)`) as HTMLInputElement
+    // A row keeps its box when an earlier row is removed.
+    type('Tier 4 fall (%)', '22')
+    const box = fall(4)
+    press('Remove tier 2')
+    expect(fall(3)).toBe(box)
+    expect(fall(3).value).toBe('22')
+    expect(active()).toBe('Tier 2 fall (%)')
+    expect(document.activeElement).toBe(fall(2))
+    // Fill again, remove a middle row (3 of 5): the next row moves up and is focused.
+    press('Fill: Equal')
+    press('Remove tier 3')
+    expect(document.activeElement).toBe(fall(3))
+    expect(fall(3).value).toBe('20')
+    // Remove the last row: the new last row is focused.
+    press('Remove tier 4')
+    expect(screen.getAllByTestId('tier-row')).toHaveLength(3)
+    expect(document.activeElement).toBe(fall(3))
+    // Add: the new row's fall box is focused, up to the eighth.
+    for (let n = 4; n <= 8; n++) {
+      press('Add a tier')
+      expect(document.activeElement).toBe(fall(n))
+    }
+    expect(screen.getAllByTestId('tier-row')).toHaveLength(8)
+    // Remove every row: the last removal puts the focus on the Add button.
+    for (let n = 8; n >= 1; n--) press(`Remove tier ${n}`)
+    expect(screen.queryAllByTestId('tier-row')).toHaveLength(0)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add a tier' }))
+  })
+  it('typing in a tier box keeps the focus there', () => {
+    open(wobble())
+    const f = screen.getByLabelText('Tier 2 fall (%)') as HTMLInputElement
+    f.focus()
+    type('Tier 2 fall (%)', '11')
+    expect(document.activeElement).toBe(f)
+    expect(f.value).toBe('11')
+  })
+  it('Simple levels shown on the chart come from the calculation code, and the Simple results are unchanged', () => {
+    const out = run({ dipPlan: 'simple', dipPercent: '7.5', parts: '6' })
+    expect(out.dips.tiers.map((t) => t.fall)).toEqual(simpleDipLevels(0.075, 6))
+    const old = simulate(daysOf(wobble()), '2021-01-04', 100000, { dips: { parts: 6, dip: 0.075 } })
+    expect(out.sim.buyDips).toEqual(old.buyDips)
+  })
+  it('too small an amount for the purchases is still a message (from the calculation code)', () => {
+    const r = runSimulation(wobble(), { ...DEFAULTS, start: '2021-01-04', amount: '0.1', dipPlan: 'simple', parts: '4' })
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.message).toMatch(/too small/)
+  })
+  it('neighbouring tiers (5% and 5.01%): the chart hides labels that would overlap, and every tier is written out under the chart', () => {
+    const out = run({ tiers: [{ fall: '5', share: '20' }, { fall: '5.01', share: '20' }, { fall: '10', share: '60' }] })
+    const opt = fallsOption(out, true) as unknown as { series: { name: string; labelLayout?: { hideOverlap?: boolean }; endLabel?: { show: boolean } }[] }
+    const tierLines = opt.series.filter((x) => x.name.startsWith('Tier '))
+    expect(tierLines).toHaveLength(3)
+    // 5% and 5.01% are almost the same height: the second label is not drawn; the 10% label is.
+    expect(visibleLabels(out, 240)).toEqual([true, false, true])
+    expect(tierLines.map((x) => x.endLabel?.show)).toEqual([true, false, true])
+    // Tiers well apart all keep their labels, and a taller chart gives close tiers more room.
+    expect(visibleLabels(run(), 240)).toEqual([true, true, true, true, true])
+    const close = run({ tiers: [{ fall: '5', share: '50' }, { fall: '6', share: '50' }] })
+    expect(visibleLabels(close, 240)).toEqual([true, false])
+    expect(visibleLabels(close, 2000)).toEqual([true, true])
+    expect(tierKey(out)).toBe('Tiers: 5% → 20% of the money, 5.01% → 20%, 10% → 60%')
+    expect(fallsLabel(out)).toContain('Tiers: 5% → 20% of the money, 5.01% → 20%, 10% → 60%')
+    // On the screen the same line sits under the chart.
+    open(wobble())
+    type('Start date', '2021-01-04')
+    type('Tier 2 fall (%)', '5.01')
+    expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 5% → 20% of the money, 5.01% → 20%, 15% → 20%, 20% → 20%, 30% → 20%')
+    click('Simple')
+    expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 10% → 1/4 of the money, 20% → 1/4, 30% → 1/4, 40% → 1/4')
   })
 })

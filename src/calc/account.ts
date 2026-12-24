@@ -15,6 +15,8 @@ export interface Purchase {
   indexLevel: number
   usd: number
   units: number
+  /** The account's cash right after this purchase (whole cents), so purchases made on the same day each show their own balance. */
+  cashAfterRmb: number
 }
 
 export interface LedgerRow {
@@ -52,11 +54,13 @@ export interface StrategyResult {
 /** Turn planned purchases into the full account history and summary. */
 export function runAccount(days: Day[], startIndex: number, totalCents: number, planned: PlannedPurchase[]): StrategyResult {
   const sorted = [...planned].sort((a, b) => a.dayIndex - b.dayIndex)
+  let spentCents = 0
   const purchases: Purchase[] = sorted.map((p) => {
     const day = days[p.dayIndex]
     const rmb = fromCents(p.cents)
     const usd = rmb / day.rate
-    return { date: day.date, rmb, rate: day.rate, indexLevel: day.level, usd, units: usd / day.level }
+    spentCents += p.cents
+    return { date: day.date, rmb, rate: day.rate, indexLevel: day.level, usd, units: usd / day.level, cashAfterRmb: fromCents(totalCents - spentCents) }
   })
 
   const startAmount = fromCents(totalCents)

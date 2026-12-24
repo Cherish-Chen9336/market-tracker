@@ -5,11 +5,13 @@ import {
   buyDipsWithSignals,
   buyDipTiers,
   CalcError,
+  checkPurchasesFit,
   dollarCostAveraging,
   EQUAL_TIERS,
   fallFromHigh,
   GROWING_TIERS,
   lumpSum,
+  simpleDipLevels,
   type StrategyResult,
   type Tier,
   type TierOptions,
@@ -477,5 +479,51 @@ describe('E10 fix round: speed, validation, exact cents, cash share', () => {
     // Nothing bought: the cash left is the whole amount, exactly.
     expect(buyDipsWithSignals(days, START, 123456789.07).cashLeft).toBe(123456789.07)
     expect(buyDips(days, START, 100000000.01).cashLeft).toBe(100000000.01)
+  })
+})
+
+describe('cash after each purchase, and the Simple levels and the minimum-purchase check', () => {
+  it('E10c: three purchases on one day each show their own balance (hand-worked 80,000 / 60,000 / 40,000)', () => {
+    const r = run([100, 84, 90, 95])
+    expect(r.purchases.map((p) => p.rmb)).toEqual([20_000, 20_000, 20_000])
+    expect(r.purchases.map((p) => p.cashAfterRmb)).toEqual([80_000, 60_000, 40_000])
+    // The daily ledger still has one end-of-day balance for that day.
+    expect(r.ledger.find((row) => row.date === r.purchases[0].date)!.cashRmb).toBe(40_000)
+  })
+  it('E10a: the balance falls by each purchase, and the last one equals the cash left', () => {
+    const r = run([100, 94, 96, 89, 84, 79, 69, 75])
+    expect(r.purchases.map((p) => p.cashAfterRmb)).toEqual([80_000, 60_000, 40_000, 20_000, 0])
+    expect(r.purchases[r.purchases.length - 1].cashAfterRmb).toBe(r.cashLeft)
+  })
+  it('a start-day part, whole cents, lump sum and monthly purchases', () => {
+    const days = consecutive([100, 100, 100])
+    expect(buyDipTiers(days, START, 100000.01, { startPercent: 33 }).purchases[0].cashAfterRmb).toBe(67000.01)
+    expect(lumpSum(days, START, 5).purchases.map((p) => p.cashAfterRmb)).toEqual([0])
+    const dca = dollarCostAveraging(fromLevels(['2022-01-03', '2022-02-03', '2022-03-03'], [100, 100, 100]), START, 90)
+    expect(dca.purchases.map((p) => p.cashAfterRmb)).toEqual([60, 30, 0])
+  })
+  it('the Simple levels come from the calculation code: 1, 2, ... times the dip, none at or below zero', () => {
+    expect(simpleDipLevels(0.1, 4)).toEqual([0.1, 0.2, 0.30000000000000004, 0.4])
+    expect(simpleDipLevels(0.4, 4)).toEqual([0.4, 0.8])
+    expect(simpleDipLevels(0.5, 3)).toEqual([0.5])
+    // The old screen formula gave the same list for these (k times the dip, stopping when 1 - k * dip <= 0).
+    for (const [dip, parts] of [[0.075, 6], [0.1, 10], [0.33, 5], [0.05, 100]] as [number, number][]) {
+      const old: number[] = []
+      for (let k = 1; k <= parts; k++) {
+        if (1 - k * dip <= 0) break
+        old.push(k * dip)
+      }
+      expect(simpleDipLevels(dip, parts)).toEqual(old)
+    }
+  })
+  it('the engine buys at the levels it reports (Simple plan)', () => {
+    const r = buyDipsWithSignals(consecutive([100, 89, 79, 69, 59]), START, 100000, { parts: 4, dip: 0.1 })
+    expect(r.signals.map((x) => x.tierFall)).toEqual(simpleDipLevels(0.1, 4))
+  })
+  it('minimum purchase: every purchase must be at least 0.01 RMB', () => {
+    expect(() => checkPurchasesFit(0.03, 3)).not.toThrow()
+    expectCode(() => checkPurchasesFit(0.03, 4), 'invalid-input')
+    expectCode(() => checkPurchasesFit(0.01, 100), 'invalid-input')
+    expect(() => checkPurchasesFit(1, 100)).not.toThrow()
   })
 })

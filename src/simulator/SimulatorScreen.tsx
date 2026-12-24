@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Snapshot } from '../../scripts/types.ts'
 import type { AfterNewHigh, HighKind } from '../calc/index.ts'
 import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, formatUsd } from '../format.ts'
@@ -9,6 +9,7 @@ import { useCompact } from '../ui/useCompact.ts'
 import { Segmented } from '../ui/Segmented.tsx'
 import { SimulatorChart } from './SimulatorChart.tsx'
 import { CashChart, FallsChart } from './TierCharts.tsx'
+import { tierKey } from './tierChartOption.ts'
 import { LINE_COLOURS, LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
 import {
   DEFAULTS,
@@ -225,14 +226,47 @@ function HowItWorks({ first, last, plan }: { first: string; last: string; plan: 
 /** The tier list: one row per tier (fall and share, both in percent), buttons to fill, add and remove, and the running total of the shares. */
 function TierEditor({ rows, onChange }: { rows: TierRow[]; onChange: (rows: TierRow[]) => void }) {
   const total = shareTotal(rows)
+  // Each row has its own id that stays with it, so removing a middle row never hands its text or focus to its neighbour.
+  const nextId = useRef(0)
+  const newId = () => nextId.current++
+  const ids = useRef<number[]>([])
+  if (ids.current.length !== rows.length) ids.current = rows.map(newId)
+  const fallBoxes = useRef(new Map<number, HTMLInputElement>())
+  const addButton = useRef<HTMLButtonElement>(null)
+  // Where the focus goes after the next render: a row id, or the Add button.
+  const focusNext = useRef<number | 'add' | null>(null)
+  useEffect(() => {
+    const target = focusNext.current
+    if (target === null) return
+    focusNext.current = null
+    if (target === 'add') addButton.current?.focus()
+    else fallBoxes.current.get(target)?.focus()
+  })
   const edit = (i: number, key: keyof TierRow, value: string) => onChange(rows.map((r, k) => (k === i ? { ...r, [key]: value } : r)))
+  const fill = (preset: readonly TierRow[]) => {
+    ids.current = preset.map(newId)
+    onChange(preset.map((r) => ({ ...r })))
+  }
+  const add = () => {
+    const id = newId()
+    ids.current = [...ids.current, id]
+    focusNext.current = id
+    onChange([...rows, newTierRow(rows)])
+  }
+  const remove = (i: number) => {
+    const left = ids.current.filter((_, k) => k !== i)
+    ids.current = left
+    // The row that moves up into this place, else the one before it; with none left, the Add button.
+    focusNext.current = left.length === 0 ? 'add' : left[Math.min(i, left.length - 1)]
+    onChange(rows.filter((_, k) => k !== i))
+  }
   return (
     <div className="tier-editor" role="group" aria-label="Tiers">
       <div className="tier-fill">
-        <button type="button" onClick={() => onChange(TIER_PRESETS.equal.map((r) => ({ ...r })))}>
+        <button type="button" onClick={() => fill(TIER_PRESETS.equal)}>
           Fill: Equal
         </button>
-        <button type="button" onClick={() => onChange(TIER_PRESETS.growing.map((r) => ({ ...r })))}>
+        <button type="button" onClick={() => fill(TIER_PRESETS.growing)}>
           Fill: Growing
         </button>
       </div>
@@ -242,22 +276,35 @@ function TierEditor({ rows, onChange }: { rows: TierRow[]; onChange: (rows: Tier
         <span>Share (%)</span>
         <span />
       </div>
-      {rows.map((r, i) => (
-        <div className="tier-row" key={i} data-testid="tier-row">
-          <span className="tier-no" aria-hidden="true">
-            {i + 1}
-          </span>
-          <input type="text" inputMode="decimal" aria-label={`Tier ${i + 1} fall (%)`} value={r.fall} onChange={(e) => edit(i, 'fall', e.target.value)} />
-          <input type="text" inputMode="numeric" aria-label={`Tier ${i + 1} share (%)`} value={r.share} onChange={(e) => edit(i, 'share', e.target.value)} />
-          <button type="button" className="tier-remove" aria-label={`Remove tier ${i + 1}`} onClick={() => onChange(rows.filter((_, k) => k !== i))}>
-            ×
-          </button>
-        </div>
-      ))}
+      {rows.map((r, i) => {
+        const id = ids.current[i]
+        return (
+          <div className="tier-row" key={id} data-testid="tier-row">
+            <span className="tier-no" aria-hidden="true">
+              {i + 1}
+            </span>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label={`Tier ${i + 1} fall (%)`}
+              value={r.fall}
+              ref={(el) => {
+                if (el) fallBoxes.current.set(id, el)
+                else fallBoxes.current.delete(id)
+              }}
+              onChange={(e) => edit(i, 'fall', e.target.value)}
+            />
+            <input type="text" inputMode="numeric" aria-label={`Tier ${i + 1} share (%)`} value={r.share} onChange={(e) => edit(i, 'share', e.target.value)} />
+            <button type="button" className="tier-remove" aria-label={`Remove tier ${i + 1}`} onClick={() => remove(i)}>
+              ×
+            </button>
+          </div>
+        )
+      })}
       <p className="tier-total" role="status" data-testid="tier-total">
         {total === null ? 'Shares: fill in every box with a number.' : total === 100 ? 'Shares add up to 100%.' : `Shares add up to ${total}%; they must add up to 100%.`}
       </p>
-      <button type="button" className="tier-add" disabled={!canAddTier(rows)} onClick={() => onChange([...rows, newTierRow(rows)])}>
+      <button type="button" className="tier-add" ref={addButton} disabled={!canAddTier(rows)} onClick={add}>
         Add a tier
       </button>
     </div>
@@ -345,13 +392,16 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
       <h3 className="chart-title">Falls from the high, and the tiers</h3>
       <p className="hint chart-note">
         Grey line: how far the price-only index closed below its high (0% at the top). Dashed lines: each tier, with its fall and its share
-        of the dip money. Filled dot: a day a tier was reached and something was bought. Hollow dot: a day a tier was reached and nothing
-        was bought. Every signal is written out under "Tier signals".
+        of the dip money. Filled dot: a signal on this day led to a purchase at the next trading close. Hollow dot: a signal day that led to
+        no purchase. Every signal is written out under "Tier signals".
       </p>
       <FallsChart output={output} height={compact ? 240 : 260} narrow={compact} />
+      <p className="hint tier-key" data-testid="tier-key">
+        {tierKey(output)}
+      </p>
 
       <h3 className="chart-title">Cash waiting</h3>
-      <p className="hint chart-note">The cash the buying-dips account has not yet spent. The cash after each purchase is the last column under "Purchases".</p>
+      <p className="hint chart-note">The cash the buying-dips account has not yet spent. The cash left after each single purchase is the last column under "Purchases".</p>
       <CashChart output={output} height={compact ? 170 : 180} narrow={compact} />
 
       <div className="stack">
@@ -402,7 +452,6 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
         <Disclosure summary="Purchases">
           {STRATEGIES.map((s) => {
             const purchases = output.purchases[s.key]
-            const cashOn = new Map(sim[s.key].ledger.map((row) => [row.date, row.cashRmb]))
             return (
               <details key={s.key} open data-testid={`purchases-${s.key}`}>
                 <summary>
@@ -411,7 +460,7 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
                 {purchases.length === 0 ? (
                   <p>No purchase was executed before the data ended.</p>
                 ) : (
-                  <div className="scroll">
+                  <div className="scroll" tabIndex={0} role="region" aria-label={`${s.name} purchases table`} data-testid={`purchases-table-${s.key}`}>
                     <table>
                       <thead>
                         <tr>
@@ -419,7 +468,7 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
                           <th scope="col">Spent (RMB)</th>
                           <th scope="col">Rate (RMB per US dollar)</th>
                           <th scope="col">Index level ({levelName})</th>
-                          <th scope="col">Cash left after that day's purchases (RMB)</th>
+                          <th scope="col">Cash left after this purchase (RMB)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -429,7 +478,7 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
                             <td>{formatRmb(p.rmb)}</td>
                             <td>{p.rate.toFixed(4)}</td>
                             <td>{p.indexLevel.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                            <td>{formatRmb(cashOn.get(p.date) ?? 0)}</td>
+                            <td>{formatRmb(p.cashAfterRmb)}</td>
                           </tr>
                         ))}
                       </tbody>

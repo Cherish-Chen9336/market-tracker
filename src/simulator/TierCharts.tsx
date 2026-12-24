@@ -5,7 +5,7 @@ import { cashLabel, cashOption, fallsLabel, fallsOption } from './tierChartOptio
 
 /** "Falls from the high, and the tiers". */
 export function FallsChart({ output, height, narrow }: { output: SimOutput; height: number; narrow: boolean }) {
-  const option = useMemo(() => fallsOption(output, narrow), [output, narrow])
+  const option = useMemo(() => fallsOption(output, narrow, height), [output, narrow, height])
   return <EChart option={option} height={height} testId="falls-chart" label={fallsLabel(output)} />
 }
 
