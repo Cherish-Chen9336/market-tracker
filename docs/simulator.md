@@ -33,11 +33,21 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
 
 ## Compound interest
 
-Inputs: start amount, monthly addition, yearly rate in percent (negative allowed, above -100%), years
-(whole months, at most 100 years). Output: final balance, money paid in, interest earned, a stacked
-chart (money paid in, interest earned; for a negative rate the part lost is its own grey layer so no
-layer goes below zero), and a year-by-year table. The rate is divided by 12 and applied monthly;
-additions are made at the end of each month. A result too large to be a number gives a message.
+- **Inputs:** start amount and monthly addition (RMB), yearly rate in percent (negative allowed, above
+  -100%), years (whole months, at most 100 years).
+- **Number input is strict:** decimals use a dot; commas are accepted only as thousands groups of exactly
+  3 digits (1,000.50 is fine, 7,5 is refused); spaces inside a number are refused. RMB amounts take at most
+  2 decimals and at most 1,000,000,000,000 RMB. A bad field gives a message instead of a number.
+- **Output:** a results table (final balance, money paid in, interest earned, shown as negative when lost),
+  one line chart with three separate lines that are not stacked (money paid in, balance, and interest
+  earned; with a negative rate the interest line is named "Interest (loss)" and runs below zero), and a
+  collapsible "Year by year" table (paid in, interest, balance) with one row per full year plus, when the
+  run does not end on a year, a final partial row such as "Year 2 (6 months)".
+- **Method:** the rate is divided by 12 and applied monthly; additions are made at the end of each month.
+  A result too large to be a number gives a message.
+- **Note:** the screen shows its own note under "How to read this": "This is arithmetic on the numbers you
+  typed. It is not a forecast and not advice." It appears once, in that list; the intro sentence above the
+  inputs does not repeat it.
 
 ## Tests
 
