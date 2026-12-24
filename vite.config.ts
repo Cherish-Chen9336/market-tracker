@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
+import { embedJson } from './scripts/embed.ts'
 
 // The single-file plugin writes dist/index.html; give it the project's name.
 const renameOutput = (): Plugin => ({
@@ -19,7 +20,7 @@ const renameOutput = (): Plugin => ({
 const REAL = 'data/snapshot.json'
 const SAMPLE = 'tests/fixtures/sample-heatmap.json'
 const isSample = !existsSync(REAL)
-const snapshotText = JSON.stringify(JSON.parse(readFileSync(isSample ? SAMPLE : REAL, 'utf8'))).replace(/</g, '\\u003c')
+const snapshotText = embedJson(JSON.parse(readFileSync(isSample ? SAMPLE : REAL, 'utf8')))
 
 // One self-contained HTML file: dist/market-tracker.html (opens offline).
 export default defineConfig({

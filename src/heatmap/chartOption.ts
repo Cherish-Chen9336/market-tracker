@@ -1,5 +1,8 @@
 import type { TreeSector } from './model.ts'
 
+/** Height in pixels of the band at the top of each sector that holds its name. */
+export const SECTOR_HEADER = 18
+
 /** The ECharts option for the treemap. Leaf values are the snapshot's shares; colours are already in the data. */
 export function treemapOption(tree: TreeSector[]) {
   return {
@@ -22,10 +25,13 @@ export function treemapOption(tree: TreeSector[]) {
         itemStyle: { borderColor: '#111418', borderWidth: 1, gapWidth: 1 },
         // The sector names and the box labels are drawn by the page itself (see HeatmapChart), which knows the box sizes;
         // the header band only reserves space.
-        upperLabel: { show: true, height: 18, color: 'transparent' },
+        upperLabel: { show: false, height: SECTOR_HEADER, color: 'transparent' },
         label: { show: false },
+        // levels[0] is the invisible root that holds the sectors, levels[1] the sectors, levels[2] the companies.
+        // The header band belongs to the sectors: reserving it on the root instead leaves the sectors without one.
         levels: [
-          { itemStyle: { borderColor: '#111418', borderWidth: 2, gapWidth: 2 }, upperLabel: { show: true } },
+          { itemStyle: { borderColor: '#111418', borderWidth: 2, gapWidth: 2 }, upperLabel: { show: false } },
+          { itemStyle: { borderColor: '#111418', borderWidth: 0, gapWidth: 1 }, upperLabel: { show: true, height: SECTOR_HEADER } },
           { itemStyle: { borderColor: '#111418', borderWidth: 0, gapWidth: 1 }, upperLabel: { show: false } },
         ],
       },

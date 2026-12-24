@@ -2,9 +2,9 @@ import { TreemapChart } from 'echarts/charts'
 import { init, use, type ECharts } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
 import { useEffect, useRef, useState } from 'react'
-import { shortPercent } from './colors.ts'
-import { treemapOption } from './chartOption.ts'
-import { labelFontSize, type LeafInfo, type TreeSector } from './model.ts'
+import { SECTOR_HEADER, treemapOption } from './chartOption.ts'
+import { measureLayout, type Header, type Label, type LayoutNode } from './measure.ts'
+import type { LeafInfo, TreeSector } from './model.ts'
 
 use([TreemapChart, SVGRenderer])
 
@@ -18,60 +18,11 @@ interface Props {
   onSector: (sector: string) => void
 }
 
-interface Layout {
-  x: number
-  y: number
-  width: number
-  height: number
-  borderWidth: number
-  upperHeight: number
-}
-interface Node {
-  getLayout: () => Layout | null
-  children: Node[]
-}
-
-interface Label {
-  key: string
-  x: number
-  y: number
-  fontSize: number
-  lines: [string, string]
-}
-interface Header {
-  name: string
-  x: number
-  y: number
-  width: number
-}
-
-/** Reads each box's drawn size from the chart; the page then writes labels only where they fit. */
+/** Reads the chart's finished layout. */
 function measure(chart: ECharts, tree: TreeSector[]): { labels: Label[]; headers: Header[] } {
   const model = (chart as unknown as { getModel: () => { getSeriesByIndex: (i: number) => unknown } }).getModel()
-  const series = model.getSeriesByIndex(0) as { getData: () => { tree: { root: Node } } }
-  const nodes = series.getData().tree.root.children
-  const labels: Label[] = []
-  const headers: Header[] = []
-  tree.forEach((sector, i) => {
-    const sl = nodes[i]?.getLayout()
-    if (!sl) return
-    headers.push({ name: sector.name, x: sl.x, y: sl.y, width: sl.width })
-    sector.children.forEach((leaf, j) => {
-      const l = nodes[i].children[j]?.getLayout()
-      if (!l) return
-      const fontSize = labelFontSize(l.width, l.height, leaf.info.ticker, leaf.info.change)
-      if (fontSize === 0) return
-      // A child's position is measured from inside its sector (below the header band).
-      labels.push({
-        key: leaf.info.ticker,
-        x: sl.x + sl.borderWidth + l.x + l.width / 2,
-        y: sl.y + sl.upperHeight + l.y + l.height / 2,
-        fontSize,
-        lines: [leaf.info.ticker, shortPercent(leaf.info.change)],
-      })
-    })
-  })
-  return { labels, headers }
+  const series = model.getSeriesByIndex(0) as { getData: () => { tree: { root: LayoutNode } } }
+  return measureLayout(series.getData().tree.root, tree)
 }
 
 export function HeatmapChart({ tree, height, resetKey, onHover, onSelect, onSector }: Props) {
@@ -118,9 +69,16 @@ export function HeatmapChart({ tree, height, resetKey, onHover, onSelect, onSect
     <div className="treemap-wrap" style={{ height }}>
       <div ref={host} className="treemap" style={{ height }} data-testid="treemap" />
       <svg className="treemap-labels" width="100%" height={height} aria-hidden="true">
-        {overlay.headers.map((h) => (
-          <text key={h.name} x={h.x + 5} y={h.y + 13} className="sector-name">
-            {h.name}
+        <defs>
+          {overlay.headers.map((h, i) => (
+            <clipPath key={h.name} id={`sector-clip-${i}`}>
+              <rect x={h.x} y={h.y} width={Math.max(h.width, 0)} height={SECTOR_HEADER} />
+            </clipPath>
+          ))}
+        </defs>
+        {overlay.headers.map((h, i) => (
+          <text key={h.name} x={h.x + 5} y={h.y + 13} className="sector-name" clipPath={`url(#sector-clip-${i})`}>
+            {h.text}
           </text>
         ))}
         {overlay.labels.map((l) => (

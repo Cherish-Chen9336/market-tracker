@@ -13,7 +13,7 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
   const [query, setQuery] = useState('')
   const [hovered, setHovered] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const [sortKey, setSortKey] = useState<SortKey>('weight')
+  const [sortKey, setSortKey] = useState<SortKey>('share')
   const [descending, setDescending] = useState(true)
 
   const byTicker = useMemo(() => new Map(snapshot.companies.map((c) => [c.ticker, c])), [snapshot])
@@ -22,6 +22,7 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
   const results = useMemo(() => searchCompanies(snapshot.companies, query), [snapshot, query])
   const list = useMemo(() => sortCompanies(snapshot.companies, sortKey, descending, period), [snapshot, sortKey, descending, period])
   const shown = byTicker.get(hovered ?? selected ?? '')
+  const shareLabel = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
   const scale = COLOUR_SCALE[period]
   const stops = legendStops()
   const compact = typeof window !== 'undefined' && window.innerWidth < 700
@@ -29,6 +30,8 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
 
   const pick = (c: SnapshotCompany | LeafInfo) => {
     setSelected(c.ticker)
+    // A hover would otherwise keep winning over the company that was just picked (search, list, keyboard).
+    setHovered(null)
     // On a phone the details sit far from the list: bring them into view.
     document.querySelector('[data-testid="details"]')?.scrollIntoView?.({ block: 'nearest' })
   }
@@ -86,7 +89,7 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
               {shown.name} ({shown.ticker})
             </h3>
             <p>
-              Sector: {shown.sector}. Share of the S&P 500: {shown.share.toFixed(2)}% (SPY fund weight, as of {snapshot.weightsAsOf}).
+              Sector: {shown.sector}. {shareLabel}: {shown.share.toFixed(2)}%.
             </p>
             <table>
               <caption>Price change, all periods</caption>
@@ -117,7 +120,7 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
 
       <div className="explain">
         <p>
-          Box size = the company's share of the S&P 500 (SPY fund weight, as of {snapshot.weightsAsOf}). Colour = price change over the
+          Box size = the company's {shareLabel.charAt(0).toLowerCase() + shareLabel.slice(1)}. Colour = price change over the
           period: green = gain, red = loss, the brighter the bigger the move; the signed number is in each label, the details and the
           list. One box per share class (for example GOOGL and GOOG are two boxes).
         </p>
@@ -163,8 +166,8 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
       <div className="list">
         <h3>All companies ({snapshot.companies.length})</h3>
         <div className="sorts" role="group" aria-label="Sort the list">
-          <button type="button" onClick={() => sortBy('weight')} aria-pressed={sortKey === 'weight'}>
-            Sort by weight{arrow('weight')}
+          <button type="button" onClick={() => sortBy('share')} aria-pressed={sortKey === 'share'}>
+            Sort by share{arrow('share')}
           </button>
           <button type="button" onClick={() => sortBy('change')} aria-pressed={sortKey === 'change'}>
             Sort by change ({period}){arrow('change')}
@@ -178,7 +181,7 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
             <tr>
               <th scope="col">Company</th>
               <th scope="col">Sector</th>
-              <th scope="col">Share</th>
+              <th scope="col" title={shareLabel}>Share (%)</th>
               <th scope="col">Change ({period})</th>
             </tr>
           </thead>

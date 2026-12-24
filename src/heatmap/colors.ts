@@ -56,21 +56,25 @@ const PERIOD_NAMES: Record<PeriodKey, string> = {
 
 export const mapTitle = (period: PeriodKey): string => `S&P 500 - ${PERIOD_NAMES[period]} Performance`
 
-/** "+1.23%", "-0.50%", "0.00%"; a fraction in, text out. Very large moves drop the decimals. */
+const TINY = '<0.01%'
+
+/** "+1.23%", "-0.50%", "0.00%" (only for exactly zero), "+<0.01%" / "-<0.01%" for a move too small to show; a fraction in, text out. Very large moves drop the decimals. */
 export function signedPercent(change: number | null): string {
   if (change === null || !Number.isFinite(change)) return 'no data'
+  if (change === 0) return '0.00%'
   const pct = change * 100
   const text = Math.abs(pct) >= 1000 ? Math.round(Math.abs(pct)).toLocaleString('en-US') : Math.abs(pct).toFixed(2)
-  if (Number(text.replace(/,/g, '')) === 0) return '0.00%'
+  if (Number(text.replace(/,/g, '')) === 0) return `${pct > 0 ? '+' : '-'}${TINY}`
   return `${pct > 0 ? '+' : '-'}${text}%`
 }
 
 /** Shorter text for small boxes. */
 export function shortPercent(change: number | null): string {
   if (change === null) return 'n/a'
+  if (change === 0) return '0.00%'
   const pct = change * 100
   const abs = Math.abs(pct)
   const text = abs >= 100 ? Math.round(abs).toLocaleString('en-US') : abs.toFixed(abs >= 10 ? 1 : 2)
-  if (Number(text.replace(/,/g, '')) === 0) return '0.00%'
+  if (Number(text.replace(/,/g, '')) === 0) return `${pct > 0 ? '+' : '-'}${TINY}`
   return `${pct > 0 ? '+' : '-'}${text}%`
 }

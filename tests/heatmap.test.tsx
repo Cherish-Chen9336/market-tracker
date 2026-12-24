@@ -4,12 +4,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERIOD_KEYS } from '../scripts/periods.ts'
 import type { Snapshot } from '../scripts/types.ts'
 import { App } from '../src/App.tsx'
-import { COLOUR_SCALE, NO_DATA_COLOUR, ZERO_COLOUR, colourFor, mapTitle, signedPercent } from '../src/heatmap/colors.ts'
+import { COLOUR_SCALE, NO_DATA_COLOUR, ZERO_COLOUR, colourFor, mapTitle, shortPercent, signedPercent } from '../src/heatmap/colors.ts'
 import { buildTree, searchCompanies, sortCompanies } from '../src/heatmap/model.ts'
 
 // The chart itself needs a real browser; here it is replaced by a stand-in that shows the data it was given.
 vi.mock('../src/heatmap/HeatmapChart.tsx', () => ({
-  HeatmapChart: ({ tree }: { tree: unknown }) => <script type="application/json" data-testid="chart-data">{JSON.stringify(tree)}</script>,
+  HeatmapChart: ({ tree, onHover }: { tree: { children: { info: { ticker: string } }[] }[]; onHover: (i: { ticker: string } | null) => void }) => (
+    <div>
+      <script type="application/json" data-testid="chart-data">{JSON.stringify(tree)}</script>
+      {tree.flatMap((s) => s.children).map((l) => (
+        <i key={l.info.ticker} data-testid={'hover-' + l.info.ticker} onClick={() => onHover(l.info)} />
+      ))}
+    </div>
+  ),
 }))
 
 const snapshot = JSON.parse(readFileSync('tests/fixtures/sample-heatmap.json', 'utf8')) as Snapshot
@@ -129,5 +136,70 @@ describe('heatmap screen', () => {
   it('search finds by ticker or name, any size', () => {
     expect(searchCompanies(snapshot.companies, 'sample company 44')[0].name).toBe('Sample Company 44')
     expect(searchCompanies(snapshot.companies, '')).toEqual([])
+  })
+})
+
+describe('review fixes', () => {
+  it('shows 0.00% only for exactly zero; tiny moves keep their sign', () => {
+    for (const f of [signedPercent, shortPercent]) {
+      expect(f(0)).toBe('0.00%')
+      expect(f(-0)).toBe('0.00%')
+      expect(f(0.00001)).toBe('+<0.01%')
+      expect(f(-0.00001)).toBe('-<0.01%')
+      expect(f(0.00004999)).toBe('+<0.01%')
+      expect(f(-0.0001)).toBe('-0.01%')
+      expect(f(0.0001)).toBe('+0.01%')
+    }
+  })
+
+  it('labels the share precisely (rescaled to 100, from the fund weights) and never calls it the fund weight', () => {
+    render(<App snapshot={snapshot} />)
+    const label = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
+    expect(screen.getByRole('button', { name: /Sort by share/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Sort by weight/ })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Find a company (ticker or name)'), { target: { value: snapshot.companies[0].ticker } })
+    fireEvent.keyDown(screen.getByLabelText('Find a company (ticker or name)'), { key: 'Enter' })
+    expect(screen.getByTestId('details').textContent).toContain(label)
+    expect(screen.getByTestId('details').textContent).not.toContain('SPY fund weight,')
+    expect(document.body.textContent).toContain(`the company's share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`)
+    expect(document.body.textContent).not.toContain('SPY fund weight, as of')
+    expect(snapshot.companies.reduce((a, c) => a + c.share, 0)).toBeCloseTo(100, 3)
+  })
+
+  it('shows the company that was just picked even when a hover is still active', () => {
+    // The stand-in chart cannot hover; this drives the real screen with a chart stand-in that reports a hover.
+    render(<App snapshot={snapshot} />)
+    const a = snapshot.companies[0]
+    const b = snapshot.companies[1]
+    fireEvent.click(screen.getByTestId('hover-' + a.ticker))
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(a.ticker)
+    const box = screen.getByLabelText('Find a company (ticker or name)')
+    fireEvent.change(box, { target: { value: b.ticker } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(b.ticker)
+    // The list works the same way.
+    fireEvent.click(screen.getByTestId('hover-' + a.ticker))
+    const row = within(screen.getByTestId('company-list')).getAllByRole('button')[2]
+    fireEvent.click(row)
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(row.textContent!.split(' ')[0])
+  })
+
+  it('keeps sample losses within -100% and still has gains beyond the colour scale', () => {
+    for (const c of snapshot.companies) for (const p of PERIOD_KEYS) if (c.changes[p] !== null) expect(c.changes[p]!).toBeGreaterThanOrEqual(-1)
+    expect(snapshot.companies.some((c) => c.changes['10Y']! > COLOUR_SCALE['10Y'])).toBe(true)
+  })
+
+  it('has readable text colours for gains and losses in the list (at least 4.5 to 1)', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    for (const name of ['--gain', '--loss']) {
+      const hex = new RegExp(`${name}: (#[0-9a-f]{6})`).exec(css)![1]
+      expect(ratio(hex, '#f4f5f7')).toBeGreaterThanOrEqual(4.5)
+      expect(ratio(hex, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+    }
   })
 })

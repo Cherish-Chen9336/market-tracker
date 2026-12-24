@@ -80,14 +80,14 @@ export function searchCompanies(companies: SnapshotCompany[], text: string): Sna
     .sort((a, b) => rank(a) - rank(b) || b.share - a.share)
 }
 
-export type SortKey = 'weight' | 'change' | 'name'
+export type SortKey = 'share' | 'change' | 'name'
 
 /** Sorted copy for the list. Missing changes always go last. */
 export function sortCompanies(companies: SnapshotCompany[], key: SortKey, descending: boolean, period: PeriodKey): SnapshotCompany[] {
   const dir = descending ? -1 : 1
   return [...companies].sort((a, b) => {
     if (key === 'name') return dir * a.name.localeCompare(b.name) || a.ticker.localeCompare(b.ticker)
-    if (key === 'weight') return dir * (a.share - b.share) || a.ticker.localeCompare(b.ticker)
+    if (key === 'share') return dir * (a.share - b.share) || a.ticker.localeCompare(b.ticker)
     const x = a.changes[period]
     const y = b.changes[period]
     if (x === null && y === null) return a.ticker.localeCompare(b.ticker)
