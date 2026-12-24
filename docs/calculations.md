@@ -539,7 +539,7 @@ All three strategies use the **same start and the same end**, the same amount an
 - dollar-cost averaging is section 5 run on the cut data, from the window's first trading day (that is the start date it
   uses, so its day of the month is that day's): with the whole period it buys once a month until the last day of the
   window; with the fixed 12 or 36 months it buys exactly that many times, and a window that cannot hold them is an error
-  (the screen then shows the message instead of numbers). Money still waiting after the last purchase stays in the index;
+  (the screen then shows the message instead of numbers). After the final purchase, the full amount stays invested until the window ends;
 - every run must also meet the one-cent rule of section 10 (**E10m**): the amount, in whole cents, must cover the most
   purchases the run can make, which for dollar-cost averaging is its number of monthly purchases in that window, and for
   the Simple dip plan also its number of parts. If any window fails it, the whole set fails with the engine's message and no
@@ -588,10 +588,17 @@ the last day, + 4 years is after it: **3**.
 Only the window starting 2020-01-06 fits (2020-07-01 + 1 year is after the last day); it ends on 2021-01-06. There 104 is
 5.45% below the high of 110: the 5% tier signals on the window's last day, nothing is bought, and buying dips ends at
 **100,000**; lump sum ends at **104,000**. Run on all the data, the same plan would buy 20,000 at 120 on 2021-01-07.
-**E11c. Window ends.** (Invented rows: weekdays only, no holidays.) With weekday data, the window starting on Friday
-2022-07-01 would end on Saturday 2023-07-01, so it ends on Friday **2023-06-30**. A start on **29 February** 2020 has its
-anniversary on **28 February** 2021, which is a **Sunday**: the window ends on the last trading close on or before it,
-Friday **26 February 2021**, never on the anniversary itself, and a row on 1 March 2021 is not part of it.
+**E11c. Window ends.** (Invented rows.) With weekday-only rows, the window starting on Friday 2022-07-01 would end on
+Saturday 2023-07-01, so it ends on Friday **2023-06-30**.
+**E11c-1. A 29 February start, with a row on the anniversary.** Invented rows 2020-02-29 (100), 2020-12-01 (105),
+2021-02-26 (108), 2021-02-28 (110) and 2021-03-01 (120); the 2020-02-29 and 2021-02-28 rows are weekend days (a Saturday
+and a Sunday) that this invented data happens to contain. The anniversary of 29 February 2020 is **28 February** 2021, and
+there is a row on that very day, so the window runs 2020-02-29 to **2021-02-28** (the last row on or before the
+anniversary); the 1 March row is outside it.
+**E11c-2. The same, with no row on the anniversary.** The same rows without 2021-02-28: 2020-02-29 (100), 2020-12-01
+(105), 2021-02-26 (108) and 2021-03-01 (120). The anniversary, 28 February 2021, is a Sunday with no row, so the window
+ends on the last trading close on or before it, Friday **2021-02-26**, never on the anniversary itself, and the 1 March row
+is not part of it.
 **E11d. No window.** Two years of data and 5-year windows: no window, the list is empty.
 **E11e. The plans table.** Each of the nine rows equals the engine run for that plan on its own; the row for the dip plan
 as set equals the screen's own result. **Hand-worked preset example**, with these explicit settings: amount 100,000, rate

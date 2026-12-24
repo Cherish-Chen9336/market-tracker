@@ -93,13 +93,22 @@ describe('E11 windows (docs/calculations.md, section 11)', () => {
     expect(w.endDate).toBe('2023-06-30')
   })
 
-  it('E11c a 29 February start ends on 28 February; the 1 March row is outside', () => {
+  it('E11c-1 a 29 February start ends on 28 February when that row exists; the 1 March row is outside', () => {
     const days = fromLevels(['2020-02-29', '2020-12-01', '2021-02-26', '2021-02-28', '2021-03-01'], [100, 105, 108, 110, 120])
     expect(addYears('2020-02-29', 1)).toBe('2021-02-28')
     expect(addYears('2020-02-29', 4)).toBe('2024-02-29')
     const spans = windowSpans(days, 1)
     expect(spans.map((s) => [s.startDate, s.endDate])).toEqual([['2020-02-29', '2021-02-28']])
     expect(spans[0].endIndex).toBe(3)
+  })
+
+  it('E11c-2 a 29 February start with no row on 28 February ends on the last row before it', () => {
+    const days = fromLevels(['2020-02-29', '2020-12-01', '2021-02-26', '2021-03-01'], [100, 105, 108, 120])
+    expect(addYears('2020-02-29', 1)).toBe('2021-02-28')
+    expect(new Date('2021-02-28T00:00:00Z').getUTCDay()).toBe(0) // a Sunday
+    const spans = windowSpans(days, 1)
+    expect(spans.map((s) => [s.startDate, s.endDate])).toEqual([['2020-02-29', '2021-02-26']])
+    expect(spans[0].endIndex).toBe(2)
   })
 
   it('E11d no window fits: an empty list and no summary', () => {
