@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { EChart } from '../charts/EChart.tsx'
 import { formatRmb, formatRmbSigned } from '../format.ts'
-import { COMPOUND_DEFAULTS, compoundOption, runCompound, type CompoundInputs } from './model.ts'
+import { COMPOUND_DEFAULTS, compoundOption, runCompound, yearRows, type CompoundInputs } from './model.ts'
 
 export const COMPOUND_LIMITS = [
   'The yearly rate is divided by 12 and applied every month; the addition is made at the end of each month.',
@@ -10,13 +10,16 @@ export const COMPOUND_LIMITS = [
   'This is arithmetic on the numbers you typed. It is not a forecast and not advice.',
 ]
 
+export const COMPOUND_CHART_LABEL =
+  'Line chart of the money paid in, the balance and the interest (a loss when it is below zero) month by month over the years. The table below lists the end of each year and of the final part-year, not every month.'
+
 export function CompoundScreen() {
   const [input, setInput] = useState<CompoundInputs>(COMPOUND_DEFAULTS)
   const set = (key: keyof CompoundInputs, value: string) => setInput((cur) => ({ ...cur, [key]: value }))
   const result = useMemo(() => runCompound(input), [input])
   const option = useMemo(() => (result.ok ? compoundOption(result.output) : null), [result])
   const compact = typeof window !== 'undefined' && window.innerWidth < 700
-  const yearly = result.ok ? result.output.result.rows.filter((r) => r.month > 0 && r.month % 12 === 0) : []
+  const yearly = result.ok ? yearRows(result.output) : []
 
   return (
     <section className="compound" aria-label="Compound interest">
@@ -65,7 +68,7 @@ export function CompoundScreen() {
             option={option}
             height={compact ? 300 : 360}
             testId="compound-chart"
-            label="Chart of the balance over the years, split into money paid in and interest earned. The same numbers are in the table below."
+            label={COMPOUND_CHART_LABEL}
           />
           <details>
             <summary>Year by year</summary>
@@ -80,12 +83,12 @@ export function CompoundScreen() {
                   </tr>
                 </thead>
                 <tbody>
-                  {yearly.map((r) => (
-                    <tr key={r.month}>
-                      <td>{r.month / 12}</td>
-                      <td>{formatRmb(r.paidIn)}</td>
-                      <td>{formatRmbSigned(r.interest)}</td>
-                      <td>{formatRmb(r.balance)}</td>
+                  {yearly.map(({ label, row }) => (
+                    <tr key={row.month}>
+                      <td>{label}</td>
+                      <td>{formatRmb(row.paidIn)}</td>
+                      <td>{formatRmbSigned(row.interest)}</td>
+                      <td>{formatRmb(row.balance)}</td>
                     </tr>
                   ))}
                 </tbody>

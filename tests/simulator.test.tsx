@@ -2,10 +2,11 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App, NOTE } from '../src/App.tsx'
 import { alignMarket, simulate, type StrategyResult } from '../src/calc/index.ts'
-import { formatPct, formatPctSigned, formatRmb, formatRmbPlain, formatRmbSigned, formatUsd } from '../src/format.ts'
+import { formatAxis, formatPct, formatPctSigned, formatRmb, formatRmbPlain, formatRmbSigned, formatUsd } from '../src/format.ts'
 import { LIMITS } from '../src/simulator/SimulatorScreen.tsx'
+import { SIM_CHART_LABEL } from '../src/simulator/SimulatorChart.tsx'
 import { simulatorOption } from '../src/simulator/chartOption.ts'
-import { STRATEGIES, defaultStartDate, runSimulation } from '../src/simulator/model.ts'
+import { STRATEGIES, defaultStartDate, readMoney, readNumber, runSimulation } from '../src/simulator/model.ts'
 import { doubled, flat, simSnapshot, wobble } from './fixtures/sim-snapshot.ts'
 import type { Snapshot } from '../scripts/types.ts'
 
@@ -204,19 +205,46 @@ describe('what the screen says besides the numbers', () => {
     expect(text).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow|forecast(?!\b)/i)
     expect(screen.getByTestId('sentence-lumpSum').textContent).toMatch(/^In this period \(2022-01-03 to 2022-12-30\), lump sum turned 100,000 RMB into 300,000 RMB/)
   })
-  it('has markers at each purchase, on the account line', () => {
+  it('has markers at each purchase, attached to their own line, grouped by date', () => {
     open(wobble())
     type('Start date', '2021-01-04')
-    const c = chart()
+    const c = chart() as unknown as { series: { name: string; type: string; data: [string, number][]; markPoint: { data: { coord: [string, number]; value: number; purchases: number[]; tooltip: string }[] } }[] }
     const days = wobble()
     const sim = simulate(alignMarket(days.index, days.fx), '2021-01-04', 100000)
+    expect(c.series.map((s) => s.type)).toEqual(['line', 'line', 'line'])
     for (const [i, s] of STRATEGIES.entries()) {
-      const markers = c.series[i * 2 + 1]
-      expect(markers.type).toBe('scatter')
-      expect(markers.data).toHaveLength(sim[s.key].purchases.length)
-      const line = new Map(c.series[i * 2].data)
-      for (const [date, value] of markers.data) expect(value).toBe(line.get(date))
+      const marks = c.series[i].markPoint.data
+      const dates = [...new Set(sim[s.key].purchases.map((p) => p.date))]
+      expect(marks.map((m) => m.coord[0])).toEqual(dates)
+      expect(marks.reduce((n, m) => n + m.value, 0)).toBe(sim[s.key].purchases.length)
+      const line = new Map(c.series[i].data)
+      for (const m of marks) {
+        expect(m.coord[1]).toBe(line.get(m.coord[0]))
+        expect(m.tooltip).toContain(`${m.value} purchase`)
+        for (const a of m.purchases) expect(m.tooltip).toContain(formatRmb(a))
+      }
     }
+  })
+  it('two purchases on one date make one marker whose tooltip lists both amounts', () => {
+    const r = runSimulation(wobble(), { amount: '100000', start: '2021-01-04', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    if (!r.ok) throw new Error(r.message)
+    const out = { ...r.output, purchases: { ...r.output.purchases, buyDips: [{ ...r.output.purchases.buyDips[0] }, { ...r.output.purchases.buyDips[0], rmb: 1234.5 }] } }
+    const o = simulatorOption(out) as unknown as { series: { markPoint: { data: { value: number; tooltip: string }[] } }[] }
+    expect(o.series[2].markPoint.data).toHaveLength(1)
+    expect(o.series[2].markPoint.data[0].value).toBe(2)
+    expect(o.series[2].markPoint.data[0].tooltip).toContain('2 purchases')
+    expect(o.series[2].markPoint.data[0].tooltip).toContain('1,234.50 RMB')
+  })
+  it('the chart description does not promise daily values in the tables', () => {
+    expect(SIM_CHART_LABEL).not.toMatch(/same numbers/)
+    expect(SIM_CHART_LABEL).toMatch(/not each day/)
+  })
+  it('says no purchase was executed when the dip signal comes on the last close (or never)', () => {
+    open(simSnapshot({ from: '2022-01-03', to: '2022-12-30', price: { '2022-12-30': 50 }, rates: {} }))
+    type('Start date', '2022-01-03')
+    expect(screen.getByTestId('purchases-buyDips').textContent).toContain('No purchase was executed before the data ended.')
+    expect(screen.getByTestId('purchases-buyDips').textContent).not.toContain('never fell far enough')
+    expect(screen.getByTestId('sentence-buyDips').textContent).toContain('0 of 4 parts bought')
   })
   it('shows a message when the data has no index prices', () => {
     open({ ...flat(), index: [], fx: [] })
@@ -226,11 +254,11 @@ describe('what the screen says besides the numbers', () => {
 
 describe('the chart option', () => {
   it('is valid for ECharts: it renders to SVG', async () => {
-    const { LineChart, ScatterChart } = await import('echarts/charts')
-    const { GridComponent, LegendComponent, TooltipComponent } = await import('echarts/components')
+    const { LineChart } = await import('echarts/charts')
+    const { GridComponent, LegendComponent, MarkPointComponent, TooltipComponent } = await import('echarts/components')
     const { init, use } = await import('echarts/core')
     const { SVGRenderer } = await import('echarts/renderers')
-    use([LineChart, ScatterChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer])
+    use([LineChart, GridComponent, LegendComponent, MarkPointComponent, TooltipComponent, SVGRenderer])
     const r = runSimulation(wobble(), { amount: '100000', start: '2021-01-04', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
     if (!r.ok) throw new Error(r.message)
     const chartInstance = init(null, null, { renderer: 'svg', ssr: true, width: 800, height: 400 })
@@ -238,5 +266,85 @@ describe('the chart option', () => {
     const svg = chartInstance.renderToSVGString()
     expect(svg).toContain('<path')
     expect(svg).toContain('Lump sum')
+  })
+})
+
+describe('typed numbers are read strictly', () => {
+  const val = (t: string) => {
+    const r = readNumber(t, 'the amount')
+    return 'value' in r ? r.value : r.message
+  }
+  it('accepts plain numbers and exact thousands grouping', () => {
+    expect(val('1,000.50')).toBe(1000.5)
+    expect(val('100,000')).toBe(100000)
+    expect(val(' 7.5 ')).toBe(7.5)
+    expect(val('1234567')).toBe(1234567)
+  })
+  it('refuses 7,5 / 1 2 / 1,00 with a message that shows an example', () => {
+    for (const t of ['7,5', '1 2', '1,00', '12,34,567', '1,000,00']) {
+      expect(val(t), t).toMatch(/use a dot for decimals, e\.g\. 7\.5/)
+    }
+  })
+  it('on the screen, "7,5" as the amount is a message, not 75 RMB', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    type('Amount (RMB)', '7,5')
+    expect(screen.getByTestId('sim-message').textContent).toMatch(/use a dot for decimals/)
+    type('Amount (RMB)', '1 2')
+    expect(screen.getByTestId('sim-message').textContent).toMatch(/use a dot for decimals/)
+    type('Amount (RMB)', '100,000')
+    expect(cell('lumpSum', 'Final value')).toBe('300,000.00 RMB')
+  })
+  it('money has at most 2 decimals (checked on the typed text) and at most 1,000,000,000,000', () => {
+    expect('message' in readMoney('0.0100000001', 'the amount')).toBe(true)
+    expect('message' in readMoney('100.001', 'the amount')).toBe(true)
+    expect(readMoney('100.25', 'the amount')).toEqual({ value: 100.25 })
+    const big = readMoney('1000000000001', 'the amount')
+    expect('message' in big && big.message).toMatch(/1,000,000,000,000/)
+    expect(readMoney('1,000,000,000,000', 'the amount')).toEqual({ value: 1e12 })
+  })
+})
+
+describe('tiny amounts', () => {
+  it('0.01 RMB over 12 months is refused with a clear message, not shown as 0.00 RMB purchases', () => {
+    const r = runSimulation(flat(), { amount: '0.01', start: '2022-01-03', mode: 'total', dcaWindow: '12', dipPercent: '10', parts: '1' })
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.message).toMatch(/at least 0\.01 RMB/)
+  })
+  it('on the screen the message replaces the results', () => {
+    open(flat())
+    type('Start date', '2022-01-03')
+    type('Amount (RMB)', '0.05')
+    expect(screen.getByTestId('sim-message').textContent).toMatch(/too small/)
+    expect(screen.queryByTestId('sim-results')).toBeNull()
+  })
+  it('lists, counts and marks only purchases that spent money', () => {
+    const r = runSimulation(wobble(), { amount: '100000', start: '2021-01-04', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    if (!r.ok) throw new Error(r.message)
+    for (const s of STRATEGIES) for (const p of r.output.purchases[s.key]) expect(p.rmb).toBeGreaterThan(0)
+  })
+})
+
+describe('sub-cent amounts and axis labels', () => {
+  it('shows a tiny nonzero gain or loss as <0.01, and exact zero unsigned', () => {
+    expect(formatRmbSigned(0.004)).toBe('+<0.01 RMB')
+    expect(formatRmbSigned(-0.004)).toBe('-<0.01 RMB')
+    expect(formatRmbSigned(0)).toBe('0.00 RMB')
+    expect(formatRmbSigned(-0)).toBe('0.00 RMB')
+    expect(formatRmbSigned(0.01)).toBe('+0.01 RMB')
+    expect(formatPctSigned(0.00001)).toBe('+<0.01%')
+    expect(formatPctSigned(-0.00001)).toBe('-<0.01%')
+    expect(formatPctSigned(0)).toBe('0.00%')
+    expect(formatPctSigned(0.1234)).toBe('+12.34%')
+  })
+  it('gives distinct ticks distinct axis labels', () => {
+    expect(formatAxis(100000)).toBe('100k')
+    expect(formatAxis(100020)).toBe('100.02k')
+    expect(formatAxis(100500)).toBe('100.5k')
+    expect(formatAxis(2500000)).toBe('2.5m')
+    expect(formatAxis(0.5)).toBe('0.5')
+    expect(formatAxis(0)).toBe('0')
+    const ticks = [100000, 100020, 100040, 100060]
+    expect(new Set(ticks.map(formatAxis)).size).toBe(ticks.length)
   })
 })

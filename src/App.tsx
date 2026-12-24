@@ -7,6 +7,8 @@ import { SimulatorScreen } from './simulator/SimulatorScreen.tsx'
 export const NOTE =
   'Based on past data. Not investment advice. Past results do not predict future results.'
 
+export const CALC_NOTE = 'This is arithmetic on the numbers you entered. It is not a forecast and not investment advice.'
+
 export const SCREENS = [
   { id: 'heatmap', label: 'Heatmap', title: 'S&P 500 heatmap' },
   { id: 'simulator', label: 'Strategy simulator', title: 'Strategy simulator' },
@@ -40,9 +42,11 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
       </nav>
       <main>
         <h2>{screen.title}</h2>
-        <p data-testid="data-date">
-          {snapshot ? `Data date: ${snapshot.marketDay} (refreshed ${snapshot.refreshedAt})` : 'Data date: no data loaded yet'}
-        </p>
+        {active !== 'calculator' && (
+          <p data-testid="data-date">
+            {snapshot ? `Data date: ${snapshot.marketDay} (refreshed ${snapshot.refreshedAt})` : 'Data date: no data loaded yet'}
+          </p>
+        )}
         {active === 'calculator' ? (
           <CompoundScreen />
         ) : snapshot ? (
@@ -54,7 +58,7 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
         ) : (
           <p>No data loaded. Run the data refresh, then build the page again.</p>
         )}
-        <p data-testid="note">{NOTE}</p>
+        <p data-testid="note">{active === 'calculator' ? CALC_NOTE : NOTE}</p>
       </main>
     </div>
   )

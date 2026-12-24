@@ -124,7 +124,7 @@ function Results({ output, compact }: { output: SimOutput; compact: boolean }) {
         {formatRmb(output.amount)} from {output.startDay} to {output.endDay} ({INDEX_MODES.find((m) => m.id === mode)!.label})
       </h3>
       <SimulatorChart output={output} height={compact ? 300 : 380} />
-      <p className="hint">Markers show each purchase. The three lines start at the same amount.</p>
+      <p className="hint">Markers sit on a line where that account bought; hover one for the amounts. The three lines start at the same amount.</p>
 
       <table className="results" data-testid="sim-table">
         <caption>Results at the end of the data ({output.endDay}), in RMB</caption>
@@ -162,14 +162,14 @@ function Results({ output, compact }: { output: SimOutput; compact: boolean }) {
 
       <h3>Purchases</h3>
       {STRATEGIES.map((s) => {
-        const purchases = sim[s.key].purchases
+        const purchases = output.purchases[s.key]
         return (
           <details key={s.key} open data-testid={`purchases-${s.key}`}>
             <summary>
               {s.name}: {purchases.length} purchase{purchases.length === 1 ? '' : 's'}
             </summary>
             {purchases.length === 0 ? (
-              <p>No purchase was made in this period: the index never fell far enough, so all the money stayed as cash.</p>
+              <p>No purchase was executed before the data ended.</p>
             ) : (
               <div className="scroll">
                 <table>

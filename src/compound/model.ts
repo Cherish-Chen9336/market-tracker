@@ -1,5 +1,6 @@
-import { CalcError, compoundInterest, type CompoundResult } from '../calc/index.ts'
-import { readNumber } from '../simulator/model.ts'
+import { CalcError, compoundInterest, type CompoundResult, type CompoundRow } from '../calc/index.ts'
+import { formatAxis } from '../format.ts'
+import { readMoney, readNumber } from '../simulator/model.ts'
 
 export interface CompoundInputs {
   start: string
@@ -21,9 +22,9 @@ export interface CompoundOutput {
 
 /** Runs the compound interest calculation; anything wrong with the input comes back as a message, never a number. */
 export function runCompound(input: CompoundInputs): { ok: true; output: CompoundOutput } | { ok: false; message: string } {
-  const start = readNumber(input.start, 'the start amount')
+  const start = readMoney(input.start, 'the start amount')
   if ('message' in start) return { ok: false, message: start.message }
-  const monthly = readNumber(input.monthly, 'the monthly addition')
+  const monthly = readMoney(input.monthly, 'the monthly addition')
   if ('message' in monthly) return { ok: false, message: monthly.message }
   const rate = readNumber(input.ratePercent, 'the yearly rate')
   if ('message' in rate) return { ok: false, message: rate.message }
@@ -42,31 +43,48 @@ export function runCompound(input: CompoundInputs): { ok: true; output: Compound
   }
 }
 
-/** Growth chart data: the balance split into the money paid in (what is left of it), interest earned, and, for a negative rate, the part lost. */
+/** The yearly table: one row per full year, plus the final part of a year when the run does not end on a year (for example "Year 1 (6 months)"). */
+export function yearRows(output: CompoundOutput): { label: string; row: CompoundRow }[] {
+  const rows = output.result.rows
+  const out: { label: string; row: CompoundRow }[] = []
+  for (const r of rows) {
+    if (r.month > 0 && r.month % 12 === 0) out.push({ label: String(r.month / 12), row: r })
+  }
+  const last = rows[rows.length - 1]
+  if (last.month % 12 !== 0) {
+    const part = last.month % 12
+    out.push({ label: `Year ${Math.floor(last.month / 12) + 1} (${part} month${part === 1 ? '' : 's'})`, row: last })
+  }
+  return out
+}
+
+/**
+ * Growth chart data, straight from the engine: money paid in, the balance (an ordinary line, not stacked) and the signed interest.
+ * With a negative rate the interest is below zero and is called a loss.
+ */
 export function compoundOption(output: CompoundOutput) {
   const rows = output.result.rows
-  const kept = rows.map((r) => [r.month / 12, Math.min(r.paidIn, r.balance)])
-  const earned = rows.map((r) => [r.month / 12, Math.max(r.interest, 0)])
-  const lost = rows.map((r) => [r.month / 12, Math.max(-r.interest, 0)])
-  const area = (name: string, colour: string, data: number[][]) => ({
+  const loss = rows.some((r) => r.interest < 0)
+  const line = (name: string, colour: string, pick: (r: CompoundRow) => number, width = 2) => ({
     name,
     type: 'line' as const,
-    stack: 'total',
     showSymbol: false,
-    areaStyle: { opacity: 0.75, color: colour },
-    lineStyle: { width: 1, color: colour },
+    lineStyle: { width, color: colour },
     itemStyle: { color: colour },
-    data,
+    data: rows.map((r) => [r.month / 12, pick(r)]),
   })
-  const series = [area('Money paid in', '#1b5fbf', kept), area('Interest earned', '#d9730d', earned)]
-  if (lost.some((p) => p[1] > 0)) series.push(area('Lost to a negative rate', '#8b9099', lost))
+  const series = [
+    line('Money paid in', '#1b5fbf', (r) => r.paidIn),
+    line('Balance', '#2a8a4a', (r) => r.balance, 3),
+    line(loss ? 'Interest (loss)' : 'Interest earned', '#d9730d', (r) => r.interest),
+  ]
   return {
     animation: false,
     grid: { left: 64, right: 16, top: 48, bottom: 40 },
     legend: { top: 0 },
     tooltip: { trigger: 'axis' as const },
     xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years },
-    yAxis: { type: 'value' as const, name: 'RMB' },
+    yAxis: { type: 'value' as const, name: 'RMB', axisLabel: { formatter: (v: number) => formatAxis(v) } },
     series,
   }
 }

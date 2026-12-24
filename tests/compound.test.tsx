@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { App, NOTE } from '../src/App.tsx'
+import { App, CALC_NOTE } from '../src/App.tsx'
 import { compoundInterest } from '../src/calc/index.ts'
-import { COMPOUND_LIMITS } from '../src/compound/CompoundScreen.tsx'
-import { runCompound } from '../src/compound/model.ts'
+import { COMPOUND_CHART_LABEL, COMPOUND_LIMITS } from '../src/compound/CompoundScreen.tsx'
+import { runCompound, yearRows } from '../src/compound/model.ts'
 import { formatRmb, formatRmbSigned } from '../src/format.ts'
 
 vi.mock('../src/charts/EChart.tsx', () => ({
@@ -25,7 +25,7 @@ describe('compound interest screen', () => {
     expect(screen.getByTestId('compound-final').textContent).toBe(formatRmb(engine.finalBalance))
     expect(screen.getByTestId('compound-paid').textContent).toBe('130,000.00 RMB')
     expect(screen.getByTestId('compound-interest').textContent).toBe(formatRmbSigned(engine.interest))
-    expect(screen.getByTestId('note').textContent).toBe(NOTE)
+    expect(screen.getByTestId('note').textContent).toBe(CALC_NOTE)
   })
 
   it('three fixed scenarios equal the engine', () => {
@@ -54,25 +54,82 @@ describe('compound interest screen', () => {
     expect(screen.getByTestId('compound-interest').textContent).toBe('0.00 RMB')
   })
 
-  it('splits the chart into money paid in and interest earned, and updates it when an input changes', () => {
+  it('plots the engine fields directly (paid in, balance, interest) and updates when an input changes', () => {
     open()
     const before = screen.getByTestId('compound-chart').textContent
     const c = chart()
-    expect(c.series.map((s) => s.name)).toEqual(['Money paid in', 'Interest earned'])
-    expect(c.series[0].data[0]).toEqual([0, 10000])
-    const last = c.series.map((s) => s.data[s.data.length - 1][1])
-    expect(last[0] + last[1]).toBeCloseTo(compoundInterest({ start: 10000, monthlyAddition: 1000, yearlyRate: 0.05, years: 10 }).finalBalance, 6)
+    const engine = compoundInterest({ start: 10000, monthlyAddition: 1000, yearlyRate: 0.05, years: 10 })
+    expect(c.series.map((s) => s.name)).toEqual(['Money paid in', 'Balance', 'Interest earned'])
+    expect(c.series.some((s) => 'stack' in s)).toBe(false)
+    engine.rows.forEach((r, i) => {
+      expect(c.series[0].data[i]).toEqual([r.month / 12, r.paidIn])
+      expect(c.series[1].data[i]).toEqual([r.month / 12, r.balance])
+      expect(c.series[2].data[i]).toEqual([r.month / 12, r.interest])
+    })
     type(/Yearly rate/, '8')
     expect(screen.getByTestId('compound-chart').textContent).not.toBe(before)
   })
 
-  it('allows a negative rate and then shows the part lost instead of a negative interest area', () => {
+  it('a negative rate: month one of 100 RMB at -12% shows paid in 100, balance 99, interest -1, and the chart agrees', () => {
     open()
-    type(/Yearly rate/, '-4')
+    type('Start amount (RMB)', '100')
+    type('Monthly addition (RMB)', '0')
+    type(/Yearly rate/, '-12')
+    type('Years', '1')
     const c = chart()
-    expect(c.series.map((s) => s.name)).toContain('Lost to a negative rate')
-    for (const s of c.series) for (const p of s.data) expect(p[1]).toBeGreaterThanOrEqual(0)
+    expect(c.series.map((s) => s.name)).toEqual(['Money paid in', 'Balance', 'Interest (loss)'])
+    expect(c.series[0].data[1][1]).toBe(100)
+    expect(c.series[1].data[1][1]).toBe(99)
+    expect(c.series[2].data[1][1]).toBe(-1)
+    expect(Math.max(...c.series.flatMap((s) => s.data.map((p) => p[1])))).toBe(100)
     expect(screen.getByTestId('compound-interest').textContent!.startsWith('-')).toBe(true)
+  })
+
+  it('the chart description does not promise numbers the tables lack', () => {
+    expect(COMPOUND_CHART_LABEL).not.toMatch(/same numbers/)
+    expect(COMPOUND_CHART_LABEL).toMatch(/not every month/)
+  })
+
+  it('a six-month run has a year table with the final partial year', () => {
+    open()
+    type('Years', '0.5')
+    const rows = [...screen.getByTestId('compound-years').querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))
+    expect(rows).toHaveLength(1)
+    const e = compoundInterest({ start: 10000, monthlyAddition: 1000, yearlyRate: 0.05, years: 0.5 })
+    expect(rows[0]).toEqual(['Year 1 (6 months)', formatRmb(e.paidIn), formatRmbSigned(e.interest), formatRmb(e.finalBalance)])
+    type('Years', '2.5')
+    const labels = [...screen.getByTestId('compound-years').querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent)
+    expect(labels).toEqual(['1', '2', 'Year 3 (6 months)'])
+    const r = runCompound({ start: '1', monthly: '0', ratePercent: '0', years: '1' })
+    if (!r.ok) throw new Error(r.message)
+    expect(yearRows(r.output).map((y) => y.label)).toEqual(['1'])
+  })
+
+  it('reads typed numbers strictly: no 7,5 -> 75, no 1 2 -> 12', () => {
+    for (const bad of ['7,5', '1 2', '1,00', '1,0000', ',100']) {
+      const r = runCompound({ start: bad, monthly: '0', ratePercent: '5', years: '1' })
+      expect(r.ok, bad).toBe(false)
+    }
+    const r = runCompound({ start: '1,000.50', monthly: '0', ratePercent: '5', years: '1' })
+    expect(r.ok && r.output.start).toBe(1000.5)
+    const rate = runCompound({ start: '100', monthly: '0', ratePercent: '7,5', years: '1' })
+    expect(!rate.ok && rate.message).toMatch(/use a dot for decimals, e\.g\. 7\.5/)
+  })
+
+  it('amounts have at most 2 decimals and at most 1,000,000,000,000 RMB; the rate may have more decimals', () => {
+    expect(runCompound({ start: '0.0100000001', monthly: '0', ratePercent: '5', years: '1' }).ok).toBe(false)
+    expect(runCompound({ start: '100', monthly: '0.001', ratePercent: '5', years: '1' }).ok).toBe(false)
+    const big = runCompound({ start: '1000000000001', monthly: '0', ratePercent: '5', years: '1' })
+    expect(!big.ok && big.message).toMatch(/1,000,000,000,000/)
+    expect(runCompound({ start: '1,000,000,000,000', monthly: '0', ratePercent: '5', years: '1' }).ok).toBe(true)
+    expect(runCompound({ start: '100.25', monthly: '0', ratePercent: '5.123', years: '1' }).ok).toBe(true)
+  })
+
+  it('shows the calculator advice note and no market-data date (it uses only the typed numbers)', () => {
+    open()
+    expect(screen.queryByTestId('data-date')).toBeNull()
+    expect(screen.getByTestId('note').textContent).toBe('This is arithmetic on the numbers you entered. It is not a forecast and not investment advice.')
+    expect(screen.getByRole('main').textContent).not.toMatch(/Based on past data/)
   })
 
   const bad: [string, RegExp | string, string, RegExp][] = [

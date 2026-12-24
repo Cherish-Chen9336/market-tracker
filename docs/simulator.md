@@ -8,12 +8,12 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
 
 - **Data:** the `index` and `fx` lists of the embedded snapshot (`src/simulator/model.ts`
   joins them with `alignMarket`). Nothing is downloaded by the page.
-- **Inputs:** amount (default 100,000 RMB; commas and spaces are ignored), start date (default
+- **Inputs:** amount (default 100,000 RMB; plain numbers or thousands grouping such as 1,000.50, never a comma used as a decimal point and no spaces inside; at most 2 decimals and at most 1,000,000,000,000 RMB), start date (default
   ten years before the last data date, never before the first data date; 29 February becomes 28
   February), index (S&P 500 with dividends reinvested by default, or price change only),
   dollar-cost-averaging window (whole period by default, 12 or 36 months), dip size (default 10%) and
   number of parts (default 4, at most 100).
-- **Output:** one line chart (ECharts) of each account's RMB value, a marker per purchase, all three
+- **Output:** one line chart (ECharts) of each account's RMB value, a marker on each line where it bought (same-day purchases share one marker with a tooltip), all three
   lines starting at the same amount; a results table (final value, gain, yearly rate, deepest fall,
   money invested, cash left, final value in US dollars, the value if the exchange rate had stayed at its
   start value, and the exchange-rate effect); every purchase per strategy (date, RMB spent, rate, index
@@ -21,7 +21,7 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
 - **Never:** a "best strategy" label, a forecast, a recommendation.
 - **Limits shown next to the results:** no taxes, no fees, no inflation, waiting cash earns nothing,
   reference exchange rates, China's yearly foreign-exchange quota not modelled, a hypothetical index
-  investment, the past does not predict the future. The advice note is on every screen.
+  investment, the past does not predict the future. The advice note is on every screen; the compound calculator has its own wording because it uses no market data. Purchases of 0.00 RMB are never listed: an amount too small to split into purchases of at least 0.01 RMB is refused.
 - **Messages instead of numbers:** empty or non-numeric fields, an amount of zero or less or with more
   than two decimals, no start date, a start date outside the data (the message names the data range), a
   dip size of 0% or 100% or more, parts that are not a whole number from 1 to 100, a DCA window longer
