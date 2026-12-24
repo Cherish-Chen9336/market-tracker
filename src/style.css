@@ -36,3 +36,23 @@ button:focus-visible, input:focus-visible { outline: 3px solid #f5a623; outline-
 .treemap-labels { position: absolute; inset: 0; pointer-events: none; }
 .sector-name { fill: #e8eaee; font-size: 11px; font-weight: bold; }
 .box-label { fill: #fff; font-weight: bold; stroke: rgba(0, 0, 0, 0.55); stroke-width: 2px; paint-order: stroke; dominant-baseline: central; }
+.inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; margin: 8px 0; }
+.inputs label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.inputs input, .inputs select { font: inherit; font-weight: normal; padding: 8px; min-height: 40px; box-sizing: border-box; border: 1px solid #98a0ad; border-radius: 6px; background: #fff; }
+.problem { background: #fdecee; border: 1px solid #b00020; color: #7a0014; padding: 10px; border-radius: 6px; font-weight: 600; }
+.chart { width: 100%; background: #fff; border: 1px solid #ccd0d7; border-radius: 6px; }
+table.results { border-collapse: collapse; width: 100%; background: #fff; margin: 8px 0; }
+table.results caption { text-align: left; font-weight: 600; padding: 4px 0; }
+table.results th, table.results td { padding: 6px 8px; border-bottom: 1px solid #dde0e5; text-align: right; font-variant-numeric: tabular-nums; }
+table.results th[scope='row'], table.results thead th:first-child { text-align: left; font-weight: 600; }
+.scroll { max-height: 260px; overflow: auto; background: #fff; border: 1px solid #ccd0d7; border-radius: 6px; }
+.scroll table { border-collapse: collapse; width: 100%; }
+.scroll th, .scroll td { padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid #eceef1; }
+.scroll thead th { position: sticky; top: 0; background: #eef0f4; }
+details { margin: 8px 0; }
+summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+.limits { background: #fff; border: 1px solid #ccd0d7; border-radius: 6px; padding: 4px 16px 8px; margin: 14px 0; font-size: 0.9rem; }
+.limits ul { margin: 4px 0; padding-left: 18px; }
+@media (max-width: 700px) {
+  table.results th, table.results td { padding: 5px 4px; font-size: 0.8rem; }
+}

@@ -1,0 +1,242 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { App, NOTE } from '../src/App.tsx'
+import { alignMarket, simulate, type StrategyResult } from '../src/calc/index.ts'
+import { formatPct, formatPctSigned, formatRmb, formatRmbPlain, formatRmbSigned, formatUsd } from '../src/format.ts'
+import { LIMITS } from '../src/simulator/SimulatorScreen.tsx'
+import { simulatorOption } from '../src/simulator/chartOption.ts'
+import { STRATEGIES, defaultStartDate, runSimulation } from '../src/simulator/model.ts'
+import { doubled, flat, simSnapshot, wobble } from './fixtures/sim-snapshot.ts'
+import type { Snapshot } from '../scripts/types.ts'
+
+// The chart needs a real browser; here it is replaced by a stand-in that shows the option it was given.
+vi.mock('../src/charts/EChart.tsx', () => ({
+  EChart: ({ option, testId }: { option: unknown; testId: string }) => <script type="application/json" data-testid={testId}>{JSON.stringify(option)}</script>,
+}))
+
+afterEach(cleanup)
+
+const open = (snapshot: Snapshot) => {
+  render(<App snapshot={snapshot} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Strategy simulator' }))
+}
+const chart = () => JSON.parse(screen.getByTestId('sim-chart').textContent!) as { series: { name: string; type: string; data: [string, number][] }[] }
+const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const cell = (key: string, row: string) => screen.getByTestId(`${key}:${row}`).textContent
+
+const ROWS: [string, (r: StrategyResult) => string][] = [
+  ['Final value', (r) => formatRmb(r.finalValue)],
+  ['Gain or loss', (r) => formatRmbSigned(r.gain)],
+  ['Yearly rate', (r) => (r.yearlyRate === null ? 'n/a (no time passed)' : formatPctSigned(r.yearlyRate))],
+  ['Deepest fall of the account', (r) => formatPct(r.deepestFall)],
+  ['Money invested', (r) => formatRmb(r.invested)],
+  ['Cash left, not invested', (r) => formatRmb(r.cashLeft)],
+  ['Final value in US dollars', (r) => formatUsd(r.finalUsd)],
+  ['Final value if the exchange rate had stayed at its start value', (r) => formatRmb(r.fixedRateFinal)],
+  ['Effect of exchange-rate changes', (r) => formatRmbSigned(r.exchangeRateEffect)],
+]
+
+/** Opens the screen, then checks every number on it against the calculation code run directly on the same data. */
+function expectScreenEqualsEngine(snapshot: Snapshot, start: string, mode: 'total' | 'price') {
+  const days = alignMarket(
+    snapshot.index.map((r) => ({ date: r.date, level: mode === 'total' ? r.level : r.priceLevel, priceLevel: r.priceLevel })),
+    snapshot.fx,
+  )
+  const engine = simulate(days, start, 100000)
+  for (const s of STRATEGIES) {
+    const r = engine[s.key]
+    for (const [label, fmt] of ROWS) expect(cell(s.key, label), `${s.name}: ${label}`).toBe(fmt(r))
+    expect(screen.getByTestId(`sentence-${s.key}`).textContent).toContain(`turned 100,000 RMB into ${formatRmbPlain(r.finalValue)}`)
+    const rows = within(screen.getByTestId(`purchases-${s.key}`)).queryAllByRole('row').slice(1)
+    expect(rows).toHaveLength(r.purchases.length)
+    r.purchases.forEach((p, i) => {
+      const cells = within(rows[i]).getAllByRole('cell').map((c) => c.textContent)
+      expect(cells[0]).toBe(p.date)
+      expect(cells[1]).toBe(formatRmb(p.rmb))
+      expect(cells[2]).toBe(p.rate.toFixed(4))
+    })
+  }
+  return engine
+}
+
+describe('screen numbers equal the engine for three fixed scenarios', () => {
+  it('A: nothing moves, so every strategy ends with exactly the start amount (hand check: 100,000)', () => {
+    open(flat())
+    type('Start date', '2022-01-03')
+    const engine = expectScreenEqualsEngine(flat(), '2022-01-03', 'total')
+    for (const s of STRATEGIES) {
+      expect(engine[s.key].finalValue).toBe(100000)
+      expect(cell(s.key, 'Final value')).toBe('100,000.00 RMB')
+      expect(cell(s.key, 'Gain or loss')).toBe('0.00 RMB')
+    }
+  })
+
+  it('B: the price doubles (dividends reinvested: triples): lump sum 300,000 or, price only, 200,000 (hand check)', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    expectScreenEqualsEngine(doubled(), '2022-01-03', 'total')
+    expect(cell('lumpSum', 'Final value')).toBe('300,000.00 RMB')
+    type('Index', 'price')
+    expectScreenEqualsEngine(doubled(), '2022-01-03', 'price')
+    expect(cell('lumpSum', 'Final value')).toBe('200,000.00 RMB')
+    expect(cell('lumpSum', 'Gain or loss')).toBe('+100,000.00 RMB')
+  })
+
+  it('C: a fall, a rise and an exchange-rate change, with dips bought', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    const engine = expectScreenEqualsEngine(wobble(), '2021-01-04', 'total')
+    expect(engine.buyDips.purchases.length).toBeGreaterThan(0)
+    expect(engine.lumpSum.exchangeRateEffect).not.toBe(0)
+  })
+})
+
+describe('the default example', () => {
+  const long = () => simSnapshot({ from: '2010-01-04', to: '2022-12-30', price: { '2015-01-02': 150, '2020-03-02': 110, '2021-06-01': 300 }, rates: { '2016-01-04': 6.5 } })
+  it('appears with no input: 100,000 RMB, ten years before the data date, all three lines starting at 100,000', () => {
+    const snapshot = long()
+    open(snapshot)
+    expect((screen.getByLabelText('Amount (RMB)') as HTMLInputElement).value).toBe('100000')
+    expect((screen.getByLabelText('Start date') as HTMLInputElement).value).toBe('2012-12-30')
+    expect((screen.getByLabelText('Index') as HTMLSelectElement).selectedOptions[0].textContent).toBe('S&P 500 with dividends reinvested')
+    expect(screen.getByTestId('sim-period').textContent).toContain('100,000.00 RMB from 2012-12-31 to 2022-12-30')
+    const series = chart().series.filter((s) => s.type === 'line')
+    expect(series).toHaveLength(3)
+    expect(series.map((s) => s.data[0][1])).toEqual([100000, 100000, 100000])
+    expect(series.map((s) => s.data[0][0])).toEqual(['2012-12-31', '2012-12-31', '2012-12-31'])
+    expect(screen.getByTestId('sim-table')).toBeTruthy()
+    expect(screen.queryByTestId('sim-message')).toBeNull()
+  })
+  it('keeps the start inside the data: ten years before, but never before the first day', () => {
+    expect(defaultStartDate(long())).toBe('2012-12-30')
+    expect(defaultStartDate(flat())).toBe('2022-01-03')
+    const leap = simSnapshot({ from: '2020-01-01', to: '2024-02-29', price: {}, rates: {} })
+    expect(defaultStartDate(leap)).toBe('2020-01-01')
+    const leap2 = simSnapshot({ from: '2010-01-01', to: '2024-02-29', price: {}, rates: {} })
+    expect(defaultStartDate(leap2)).toBe('2014-02-28')
+  })
+})
+
+describe('changing an input updates the chart and the table', () => {
+  it('every input does', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    const snap = () => `${screen.getByTestId('sim-table').textContent}|${screen.getByTestId('sim-chart').textContent}|${screen.getByTestId('sim-sentences').textContent}`
+    let before = snap()
+    const changes: [RegExp | string, string][] = [
+      ['Amount (RMB)', '50000'],
+      ['Start date', '2021-02-01'],
+      ['Index', 'price'],
+      [/spread the purchases over/, '12'],
+      [/dip size/, '5'],
+      [/number of parts/, '2'],
+    ]
+    for (const [label, value] of changes) {
+      type(label, value)
+      const after = snap()
+      expect(after, String(label)).not.toBe(before)
+      before = after
+    }
+    // The new amount is what the chart starts from.
+    expect(chart().series.filter((s) => s.type === 'line').map((s) => s.data[0][1])).toEqual([50000, 50000, 50000])
+  })
+})
+
+describe('bad input gives a clear message, never a number', () => {
+  const cases: [string, RegExp | string, string, RegExp][] = [
+    ['empty amount', 'Amount (RMB)', '', /Enter the amount/],
+    ['letters in the amount', 'Amount (RMB)', 'abc', /must be a number/],
+    ['negative amount', 'Amount (RMB)', '-500', /above zero/],
+    ['zero amount', 'Amount (RMB)', '0', /above zero/],
+    ['too many decimals', 'Amount (RMB)', '100.001', /cents/],
+    ['no start date', 'Start date', '', /Enter a start date/],
+    ['start before the data', 'Start date', '1999-01-01', /outside the data/],
+    ['start after the data', 'Start date', '2030-01-01', /outside the data/],
+    ['empty dip size', /dip size/, '', /Enter the dip size/],
+    ['zero dip size', /dip size/, '0', /above 0%/],
+    ['100% dip size', /dip size/, '100', /below 100%/],
+    ['no parts', /number of parts/, '0', /whole number from 1 to 100/],
+    ['half a part', /number of parts/, '2.5', /whole number/],
+    ['far too many parts', /number of parts/, '100000', /whole number from 1 to 100/],
+  ]
+  for (const [name, label, value, message] of cases) {
+    it(name, () => {
+      open(doubled())
+      type('Start date', '2022-01-03')
+      type(label, value)
+      expect(screen.getByTestId('sim-message').textContent).toMatch(message)
+      expect(screen.queryByTestId('sim-table')).toBeNull()
+      expect(screen.queryByTestId('sim-chart')).toBeNull()
+      expect(screen.queryByTestId('sim-results')).toBeNull()
+    })
+  }
+  it('a 36-month window that does not fit in the data', () => {
+    open(doubled())
+    type('Start date', '2022-03-01')
+    type(/spread the purchases over/, '36')
+    expect(screen.getByTestId('sim-message').textContent).toMatch(/data ends before/)
+    expect(screen.queryByTestId('sim-table')).toBeNull()
+  })
+  it('the engine message is passed on and recovery brings the numbers back', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    type('Amount (RMB)', '')
+    expect(screen.getByRole('alert').textContent).toContain('Enter the amount')
+    type('Amount (RMB)', '1,000')
+    expect(cell('lumpSum', 'Final value')).toBe('3,000.00 RMB')
+  })
+  it('runSimulation never returns numbers for a failure', () => {
+    const r = runSimulation(flat(), { amount: 'x', start: '2022-01-03', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    expect(r.ok).toBe(false)
+  })
+})
+
+describe('what the screen says besides the numbers', () => {
+  it('states the limits and the advice note next to the results, with no ranking and no forecast', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    const limits = screen.getByTestId('sim-limits').textContent!
+    for (const l of LIMITS) expect(limits).toContain(l)
+    for (const word of ['taxes', 'fees', 'Inflation', 'waiting to be invested earns nothing', 'reference rates', 'foreign-exchange quota', 'hypothetical', 'does not predict the future'])
+      expect(limits).toContain(word)
+    expect(screen.getByTestId('note').textContent).toBe(NOTE)
+    const text = screen.getByRole('main').textContent!
+    expect(text).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow|forecast(?!\b)/i)
+    expect(screen.getByTestId('sentence-lumpSum').textContent).toMatch(/^In this period \(2022-01-03 to 2022-12-30\), lump sum turned 100,000 RMB into 300,000 RMB/)
+  })
+  it('has markers at each purchase, on the account line', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    const c = chart()
+    const days = wobble()
+    const sim = simulate(alignMarket(days.index, days.fx), '2021-01-04', 100000)
+    for (const [i, s] of STRATEGIES.entries()) {
+      const markers = c.series[i * 2 + 1]
+      expect(markers.type).toBe('scatter')
+      expect(markers.data).toHaveLength(sim[s.key].purchases.length)
+      const line = new Map(c.series[i * 2].data)
+      for (const [date, value] of markers.data) expect(value).toBe(line.get(date))
+    }
+  })
+  it('shows a message when the data has no index prices', () => {
+    open({ ...flat(), index: [], fx: [] })
+    expect(screen.getByRole('alert').textContent).toMatch(/no index prices/)
+  })
+})
+
+describe('the chart option', () => {
+  it('is valid for ECharts: it renders to SVG', async () => {
+    const { LineChart, ScatterChart } = await import('echarts/charts')
+    const { GridComponent, LegendComponent, TooltipComponent } = await import('echarts/components')
+    const { init, use } = await import('echarts/core')
+    const { SVGRenderer } = await import('echarts/renderers')
+    use([LineChart, ScatterChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer])
+    const r = runSimulation(wobble(), { amount: '100000', start: '2021-01-04', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    if (!r.ok) throw new Error(r.message)
+    const chartInstance = init(null, null, { renderer: 'svg', ssr: true, width: 800, height: 400 })
+    chartInstance.setOption(simulatorOption(r.output))
+    const svg = chartInstance.renderToSVGString()
+    expect(svg).toContain('<path')
+    expect(svg).toContain('Lump sum')
+  })
+})

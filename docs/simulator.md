@@ -1,0 +1,47 @@
+# Strategy simulator and compound interest screens
+
+Both screens only show numbers that come from `src/calc/` (rules and worked examples in
+`docs/calculations.md`); they never do money maths themselves. Their job is to read the input,
+call the engine, and show the answer, or, when the input is wrong, a plain message and no number.
+
+## Strategy simulator
+
+- **Data:** the `index` and `fx` lists of the embedded snapshot (`src/simulator/model.ts`
+  joins them with `alignMarket`). Nothing is downloaded by the page.
+- **Inputs:** amount (default 100,000 RMB; commas and spaces are ignored), start date (default
+  ten years before the last data date, never before the first data date; 29 February becomes 28
+  February), index (S&P 500 with dividends reinvested by default, or price change only),
+  dollar-cost-averaging window (whole period by default, 12 or 36 months), dip size (default 10%) and
+  number of parts (default 4, at most 100).
+- **Output:** one line chart (ECharts) of each account's RMB value, a marker per purchase, all three
+  lines starting at the same amount; a results table (final value, gain, yearly rate, deepest fall,
+  money invested, cash left, final value in US dollars, the value if the exchange rate had stayed at its
+  start value, and the exchange-rate effect); every purchase per strategy (date, RMB spent, rate, index
+  level); one sentence per strategy ("In this period (...), lump sum turned 100,000 RMB into ...").
+- **Never:** a "best strategy" label, a forecast, a recommendation.
+- **Limits shown next to the results:** no taxes, no fees, no inflation, waiting cash earns nothing,
+  reference exchange rates, China's yearly foreign-exchange quota not modelled, a hypothetical index
+  investment, the past does not predict the future. The advice note is on every screen.
+- **Messages instead of numbers:** empty or non-numeric fields, an amount of zero or less or with more
+  than two decimals, no start date, a start date outside the data (the message names the data range), a
+  dip size of 0% or 100% or more, parts that are not a whole number from 1 to 100, a DCA window longer
+  than the data.
+- **Good to know:** dollar-cost averaging "over the whole period" buys once a month from the start date
+  until the data ends, so exactly ten years gives 121 purchases (both end months count). Buying dips can
+  buy several parts on the same day (a deep one-day fall) and may buy nothing; unspent money stays as
+  cash and is shown as such.
+
+## Compound interest
+
+Inputs: start amount, monthly addition, yearly rate in percent (negative allowed, above -100%), years
+(whole months, at most 100 years). Output: final balance, money paid in, interest earned, a stacked
+chart (money paid in, interest earned; for a negative rate the part lost is its own grey layer so no
+layer goes below zero), and a year-by-year table. The rate is divided by 12 and applied monthly;
+additions are made at the end of each month. A result too large to be a number gives a message.
+
+## Tests
+
+`tests/simulator.test.tsx` and `tests/compound.test.tsx` use invented data (`tests/fixtures/sim-snapshot.ts`)
+and check every displayed number against the engine for three fixed scenarios, with hand-checked
+results (flat prices end at exactly 100,000; a doubled price gives 200,000; a tripled
+dividends-reinvested level gives 300,000).

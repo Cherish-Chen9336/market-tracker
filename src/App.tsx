@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { Snapshot } from '../scripts/types.ts'
+import { CompoundScreen } from './compound/CompoundScreen.tsx'
 import { HeatmapScreen } from './heatmap/HeatmapScreen.tsx'
+import { SimulatorScreen } from './simulator/SimulatorScreen.tsx'
 
 export const NOTE =
   'Based on past data. Not investment advice. Past results do not predict future results.'
@@ -41,14 +43,16 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
         <p data-testid="data-date">
           {snapshot ? `Data date: ${snapshot.marketDay} (refreshed ${snapshot.refreshedAt})` : 'Data date: no data loaded yet'}
         </p>
-        {active === 'heatmap' ? (
-          snapshot ? (
+        {active === 'calculator' ? (
+          <CompoundScreen />
+        ) : snapshot ? (
+          active === 'heatmap' ? (
             <HeatmapScreen snapshot={snapshot} />
           ) : (
-            <p>No data loaded. Run the data refresh, then build the page again.</p>
+            <SimulatorScreen snapshot={snapshot} />
           )
         ) : (
-          <p>This screen is empty for now.</p>
+          <p>No data loaded. Run the data refresh, then build the page again.</p>
         )}
         <p data-testid="note">{NOTE}</p>
       </main>
