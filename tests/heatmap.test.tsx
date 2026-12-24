@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERIOD_KEYS } from '../scripts/periods.ts'
 import type { Snapshot } from '../scripts/types.ts'
@@ -464,6 +464,27 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
       expect(details.getAllByRole('cell')).toHaveLength(8)
     } finally {
       Object.defineProperty(window, 'innerWidth', { value: wide, configurable: true })
+    }
+  })
+  it('brings the details row into view only after it has been drawn with the picked company (real check: the browser)', async () => {
+    // jsdom has no layout and cannot scroll, so this only proves the ORDER: the call comes after the row shows the company.
+    // That the whole row really ends above the fixed note at 800x600 and 720x500 is checked in a real browser.
+    const seen: string[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.textContent ?? '')
+    }
+    try {
+      render(<App snapshot={snapshot} />)
+      const company = snapshot.companies[3]
+      const box = screen.getByLabelText('Find a company (ticker or name)')
+      fireEvent.change(box, { target: { value: company.ticker } })
+      fireEvent.keyDown(box, { key: 'Enter' })
+      expect(seen).toHaveLength(0) // not at the moment of the pick, before React has drawn the new row
+      await waitFor(() => expect(seen.length).toBeGreaterThan(0))
+      expect(seen.every((t) => t.includes(company.ticker))).toBe(true)
+    } finally {
+      Element.prototype.scrollIntoView = original
     }
   })
 })

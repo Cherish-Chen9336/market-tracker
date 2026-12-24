@@ -65,6 +65,8 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const toolbarRef = useRef<HTMLDivElement>(null)
   const asofRef = useRef<HTMLDivElement>(null)
   const detailsRef = useRef<HTMLDivElement>(null)
+  const scrollPending = useRef(0)
+  const [scrollTick, setScrollTick] = useState(0)
 
   const byTicker = useMemo(() => new Map(snapshot.companies.map((c) => [c.ticker, c])), [snapshot])
   const tree = useMemo(() => buildTree(snapshot, period, zoom), [snapshot, period, zoom])
@@ -102,6 +104,18 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
     }
   }, [])
 
+  // After a pick, bring the whole details row into view once it has been drawn with the new company (it can be taller, and the map
+  // changes height a moment later), so it ends above the fixed note bar. Runs again if the layout changes soon after the pick.
+  useEffect(() => {
+    if (!scrollPending.current) return
+    if (Date.now() - scrollPending.current > RESIZE_DELAY_MS + 300) {
+      scrollPending.current = 0
+      return
+    }
+    const frame = requestAnimationFrame(() => detailsRef.current?.scrollIntoView?.({ block: 'nearest' }))
+    return () => cancelAnimationFrame(frame)
+  }, [scrollTick, layout.height])
+
   // Typing opens the result list again after a pick or an Escape.
   useEffect(() => {
     setResultsOpen(true)
@@ -121,8 +135,9 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
     setSelected(c.ticker)
     // A hover would otherwise keep winning over the company that was just picked (search, list, keyboard).
     setHovered(null)
-    // On a phone the details sit far from the list: bring them into view.
-    document.querySelector('[data-testid="details"]')?.scrollIntoView?.({ block: 'nearest' })
+    // The details row can grow taller once it shows this company, so it is brought into view after the screen has drawn (see the effect below).
+    scrollPending.current = Date.now()
+    setScrollTick((n) => n + 1)
   }
   const sortBy = (key: SortKey) => {
     if (key === sortKey) setDescending(!descending)
