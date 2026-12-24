@@ -19,7 +19,7 @@ export const SCREENS = [
 type ScreenId = (typeof SCREENS)[number]['id']
 
 export const SOURCES =
-  'Sources: Yahoo Finance chart feed (prices, index) · State Street SPY holdings (weights) · the open datasets/s-and-p-500-companies list (companies, sectors) · Frankfurter, European Central Bank reference rates (exchange rates).'
+  'Sources: Yahoo Finance chart feed (prices, index) · State Street SPY holdings (weights) · the open datasets/s-and-p-500-companies list, from Wikipedia (companies, sectors) · Frankfurter, European Central Bank reference rates (exchange rates).'
 
 export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot | null; isSample?: boolean }) {
   const [active, setActive] = useState<ScreenId>('heatmap')
@@ -32,13 +32,29 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
   useEffect(() => {
     const el = noteRef.current
     if (!el) return
-    const measure = () => setNoteHeight(Math.ceil(el.getBoundingClientRect().height))
+    const root = document.documentElement
+    const measure = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height)
+      setNoteHeight(h)
+      // The scrolling root needs the value too, for its bottom scroll padding.
+      root.style.setProperty('--note-h', `${h}px`)
+    }
     measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(el)
+    return () => {
+      observer?.disconnect()
+      root.style.removeProperty('--note-h')
+    }
+    // The bar is a different element when it moves under the heatmap's details row, so measure again then.
+  }, [active, snapshot])
+
+  // On a phone the note sits directly under the heatmap's details row; elsewhere it follows the screen.
+  const noteBar = (
+    <div className="note-bar" ref={noteRef}>
+      <p data-testid="note">{active === 'calculator' ? CALC_NOTE : NOTE}</p>
+    </div>
+  )
 
   return (
     <div className="app" style={{ '--note-h': `${noteHeight}px` } as CSSProperties}>
@@ -79,22 +95,20 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
           <CompoundScreen />
         ) : snapshot ? (
           active === 'heatmap' ? (
-            <HeatmapScreen snapshot={snapshot} />
+            <HeatmapScreen snapshot={snapshot} noteSlot={noteBar} />
           ) : (
             <SimulatorScreen snapshot={snapshot} />
           )
         ) : (
           <p>No data loaded. Run the data refresh, then build the page again.</p>
         )}
+        {!(active === 'heatmap' && snapshot) && noteBar}
         {usesMarketData && (
           <p className="sources" data-testid="sources">
             {SOURCES}
           </p>
         )}
       </main>
-      <div className="note-bar" ref={noteRef}>
-        <p data-testid="note">{active === 'calculator' ? CALC_NOTE : NOTE}</p>
-      </div>
     </div>
   )
 }

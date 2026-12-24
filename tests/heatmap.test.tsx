@@ -4,16 +4,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERIOD_KEYS } from '../scripts/periods.ts'
 import type { Snapshot } from '../scripts/types.ts'
 import { App } from '../src/App.tsx'
+import { formatDay } from '../src/format.ts'
 import { COLOUR_SCALE, NO_DATA_COLOUR, ZERO_COLOUR, colourFor, mapTitle, shortPercent, signedPercent } from '../src/heatmap/colors.ts'
+import { legendLabel } from '../src/heatmap/HeatmapScreen.tsx'
 import { buildTree, searchCompanies, sortCompanies } from '../src/heatmap/model.ts'
 
 // The chart itself needs a real browser; here it is replaced by a stand-in that shows the data it was given.
 vi.mock('../src/heatmap/HeatmapChart.tsx', () => ({
-  HeatmapChart: ({ tree, onHover }: { tree: { children: { info: { ticker: string } }[] }[]; onHover: (i: { ticker: string } | null) => void }) => (
+  HeatmapChart: ({ tree, onHover, onSector }: { tree: { name: string; children: { info: { ticker: string } }[] }[]; onHover: (i: { ticker: string } | null) => void; onSector: (name: string) => void }) => (
     <div>
       <script type="application/json" data-testid="chart-data">{JSON.stringify(tree)}</script>
       {tree.flatMap((s) => s.children).map((l) => (
         <i key={l.info.ticker} data-testid={'hover-' + l.info.ticker} onClick={() => onHover(l.info)} />
+      ))}
+      {tree.map((s) => (
+        <b key={s.name} data-testid={'sector-' + s.name} onClick={() => onSector(s.name)} />
       ))}
     </div>
   ),
@@ -78,8 +83,10 @@ describe('heatmap screen', () => {
     const group = within(screen.getByRole('group', { name: 'Period' }))
     for (const p of PERIOD_KEYS) {
       fireEvent.click(group.getByRole('button', { name: p }))
-      const title = screen.getByTestId('map-title').textContent
+      // The title is the map's accessible name now (it is no longer a visible heading).
+      const title = screen.getByRole('figure').getAttribute('aria-label')
       expect(title).toBe(mapTitle(p))
+      expect(screen.getByRole('figure', { name: mapTitle(p) })).toBeTruthy()
       seenTitles.add(title!)
       const colours = chartTree().flatMap((s) => s.children.map((l) => l.itemStyle.color))
       seenColours.add(colours.join())
@@ -110,8 +117,12 @@ describe('heatmap screen', () => {
     expect(screen.queryByTestId('sample-banner')).toBeNull()
     expect(screen.getByTestId('note')).toBeTruthy()
     expect(screen.getByTestId('map-dates').textContent).toContain(snapshot.marketDay)
+    expect(screen.getByTestId('map-dates').textContent).toContain(`starts from ${snapshot.periodStarts['1D']}`)
+    // The visible caption only exists on 5Y and 10Y (the full sentence stays in "Learn more" all the time).
     expect(screen.getByTestId('members-note').textContent).toContain("today's members")
+    expect(screen.queryByTestId('members-caption')).toBeNull()
     fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '10Y' }))
+    expect(screen.getByTestId('members-caption').textContent).toContain("today's index members")
     expect(screen.getAllByText('no data').length).toBeGreaterThan(0)
     unmount()
     render(<App snapshot={snapshot} isSample />)
@@ -120,16 +131,18 @@ describe('heatmap screen', () => {
 
   it('zooms to one sector and the list sorts by weight, change and name', () => {
     render(<App snapshot={snapshot} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Utilities' }))
+    const sector = screen.getByLabelText('Sector') as HTMLSelectElement
+    fireEvent.change(sector, { target: { value: 'Utilities' } })
     expect(chartTree().map((s) => s.name)).toEqual(['Utilities'])
-    fireEvent.click(screen.getByRole('button', { name: 'All sectors' }))
+    fireEvent.change(sector, { target: { value: '' } })
     expect(chartTree().length).toBeGreaterThan(5)
     const first = () => within(screen.getByTestId('company-list')).getAllByRole('row')[1].textContent
     const top = [...snapshot.companies].sort((a, b) => b.share - a.share)[0]
     expect(first()).toContain(top.ticker)
-    fireEvent.click(screen.getByRole('button', { name: /Sort by name/ }))
+    const heading = (name: RegExp) => screen.getByRole('columnheader', { name })
+    fireEvent.click(within(heading(/^Company/)).getByRole('button'))
     expect(first()).toContain([...snapshot.companies].sort((a, b) => a.name.localeCompare(b.name))[0].name)
-    fireEvent.click(screen.getByRole('button', { name: /Sort by change/ }))
+    fireEvent.click(within(heading(/^Change/)).getByRole('button'))
     expect(first()).toContain(sortCompanies(snapshot.companies, 'change', true, '1D')[0].ticker)
   })
 
@@ -155,12 +168,15 @@ describe('review fixes', () => {
   it('labels the share precisely (rescaled to 100, from the fund weights) and never calls it the fund weight', () => {
     render(<App snapshot={snapshot} />)
     const label = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
-    expect(screen.getByRole('button', { name: /Sort by share/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Sort by weight/ })).toBeNull()
+    const shareHeading = screen.getByRole('columnheader', { name: /^Share/ })
+    expect(shareHeading.getAttribute('title')).toBe(label)
+    expect(screen.queryByRole('columnheader', { name: /weight/i })).toBeNull()
     fireEvent.change(screen.getByLabelText('Find a company (ticker or name)'), { target: { value: snapshot.companies[0].ticker } })
     fireEvent.keyDown(screen.getByLabelText('Find a company (ticker or name)'), { key: 'Enter' })
-    expect(screen.getByTestId('details').textContent).toContain(label)
-    expect(screen.getByTestId('details').textContent).not.toContain('SPY fund weight,')
+    // The details row shows the short word "Share"; the full wording is on the Share heading and in "Learn more".
+    expect(screen.getByTestId('details').textContent).toMatch(/Share \d/)
+    expect(screen.getByTestId('details').textContent).not.toContain('SPY fund weight')
+    expect(screen.getByText('Learn more: how to read this map').closest('details')!.textContent).toContain(label.charAt(0).toLowerCase() + label.slice(1))
     expect(document.body.textContent).toContain(`the company's share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`)
     expect(document.body.textContent).not.toContain('SPY fund weight, as of')
     expect(snapshot.companies.reduce((a, c) => a + c.share, 0)).toBeCloseTo(100, 3)
@@ -179,7 +195,8 @@ describe('review fixes', () => {
     expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(b.ticker)
     // The list works the same way.
     fireEvent.click(screen.getByTestId('hover-' + a.ticker))
-    const row = within(screen.getByTestId('company-list')).getAllByRole('button')[2]
+    // Buttons inside the table's heading row sort; take one from a body row.
+    const row = within(within(screen.getByTestId('company-list')).getAllByRole('row')[3]).getByRole('button')
     fireEvent.click(row)
     expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(row.textContent!.split(' ')[0])
   })
@@ -196,10 +213,168 @@ describe('review fixes', () => {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
     const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    const named = (name: string) => new RegExp(`${name}: (#[0-9a-f]{6})`).exec(css)![1]
+    // The list sits on the white panel colour; the page behind it has its own colour.
     for (const name of ['--gain', '--loss']) {
-      const hex = new RegExp(`${name}: (#[0-9a-f]{6})`).exec(css)![1]
-      expect(ratio(hex, '#f4f5f7')).toBeGreaterThanOrEqual(4.5)
-      expect(ratio(hex, '#ffffff')).toBeGreaterThanOrEqual(4.5)
+      for (const ground of ['--bg', '--surface']) expect(ratio(named(name), named(ground))).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
+describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)', () => {
+  const periodGroup = () => within(screen.getByRole('group', { name: 'Period' }))
+  const insideDisclosure = (el: Element) => el.closest('details') !== null
+
+  it('row 2 shows the market close, the day and "not live" outside every disclosure, and the period start follows the period', () => {
+    render(<App snapshot={snapshot} />)
+    const seen = new Set<string>()
+    for (const p of PERIOD_KEYS) {
+      fireEvent.click(periodGroup().getByRole('button', { name: p }))
+      const row = screen.getByTestId('map-asof')
+      expect(insideDisclosure(row)).toBe(false)
+      expect(row.textContent).toContain('US market close')
+      expect(row.textContent).toContain(formatDay(snapshot.marketDay))
+      expect(row.textContent).toContain('not live')
+      const what = screen.getByTestId('map-what').textContent!
+      expect(what).toContain('price change, from ' + formatDay(snapshot.periodStarts[p] ?? 'n/a'))
+      expect(what).toContain('box size = share of the index')
+      seen.add(what)
+    }
+    expect(seen.size).toBe(8)
+  })
+
+  it('the legend has seven numbered steps whose colours are the map colour function at those values', () => {
+    render(<App snapshot={snapshot} />)
+    for (const p of PERIOD_KEYS) {
+      fireEvent.click(periodGroup().getByRole('button', { name: p }))
+      const legend = screen.getByTestId('legend')
+      const steps = [...legend.querySelectorAll('.step:not(.nodata)')]
+      expect(steps).toHaveLength(7)
+      const probe = document.createElement('i')
+      steps.forEach((step, k) => {
+        const change = Number(step.getAttribute('data-change'))
+        expect(change).toBeCloseTo((-1 + (2 * k) / 6) * COLOUR_SCALE[p], 12)
+        probe.style.background = colourFor(change, COLOUR_SCALE[p]).colour
+        expect((step.querySelector('i') as HTMLElement).style.background).toBe(probe.style.background)
+        expect(step.textContent).toMatch(/^[+-]?\d+(\.\d)?%$/)
+      })
+      expect(legend.textContent).toContain('no data')
+      expect(legend.getAttribute('aria-label')).toContain(p === '1D' ? '1-day' : p === '10Y' ? '10-year' : '-')
+    }
+    expect(legendLabel(-0.03)).toBe('-3%')
+    fireEvent.click(periodGroup().getByRole('button', { name: '1D' }))
+    expect([...screen.getByTestId('legend').querySelectorAll('.step:not(.nodata)')].map((s) => s.textContent)).toEqual(['-3%', '-2%', '-1%', '0%', '+1%', '+2%', '+3%'])
+  })
+
+  it('the members caption is outside every disclosure on 5Y and 10Y and absent on the other periods', () => {
+    render(<App snapshot={snapshot} />)
+    for (const p of PERIOD_KEYS) {
+      fireEvent.click(periodGroup().getByRole('button', { name: p }))
+      const caption = screen.queryByTestId('members-caption')
+      if (p === '5Y' || p === '10Y') {
+        expect(caption).not.toBeNull()
+        expect(insideDisclosure(caption!)).toBe(false)
+        // repeated at the top of the company list
+        expect(screen.getByText('All companies (' + snapshot.companies.length + ')').closest('details')!.textContent).toContain("today's index members")
+      } else expect(caption).toBeNull()
+    }
+  })
+
+  it('the drop-down zooms, "All sectors" restores, and a zoom started from the map shows in the drop-down', () => {
+    render(<App snapshot={snapshot} />)
+    const sector = screen.getByLabelText('Sector') as HTMLSelectElement
+    expect(sector.value).toBe('')
+    fireEvent.change(sector, { target: { value: 'Utilities' } })
+    expect(chartTree().map((s) => s.name)).toEqual(['Utilities'])
+    fireEvent.change(sector, { target: { value: '' } })
+    expect(chartTree().length).toBeGreaterThan(5)
+    fireEvent.click(screen.getByTestId('sector-Energy'))
+    expect(sector.value).toBe('Energy')
+    expect(chartTree().map((s) => s.name)).toEqual(['Energy'])
+  })
+
+  it('each column heading sorts, flips and sets aria-sort', () => {
+    render(<App snapshot={snapshot} />)
+    const head = (name: RegExp) => screen.getByRole('columnheader', { name })
+    const first = () => within(screen.getByTestId('company-list')).getAllByRole('row')[1].textContent!
+    expect(head(/^Share/).getAttribute('aria-sort')).toBe('descending')
+    expect(head(/^Company/).getAttribute('aria-sort')).toBeNull()
+    fireEvent.click(within(head(/^Share/)).getByRole('button'))
+    expect(head(/^Share/).getAttribute('aria-sort')).toBe('ascending')
+    expect(first()).toContain([...snapshot.companies].sort((a, b) => a.share - b.share)[0].ticker)
+    fireEvent.click(within(head(/^Company/)).getByRole('button'))
+    expect(head(/^Company/).getAttribute('aria-sort')).toBe('ascending')
+    expect(head(/^Share/).getAttribute('aria-sort')).toBeNull()
+    fireEvent.click(within(head(/^Company/)).getByRole('button'))
+    expect(head(/^Company/).getAttribute('aria-sort')).toBe('descending')
+    fireEvent.click(within(head(/^Change/)).getByRole('button'))
+    expect(head(/^Change/).getAttribute('aria-sort')).toBe('descending')
+    expect(first()).toContain(sortCompanies(snapshot.companies, 'change', true, '1D')[0].ticker)
+  })
+
+  it('search finds a company of another sector while the map is zoomed', () => {
+    render(<App snapshot={snapshot} />)
+    const sectorOf = (t: string) => snapshot.companies.find((c) => c.ticker === t)!.sector
+    const other = snapshot.companies.find((c) => c.sector !== 'Utilities')!
+    fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'Utilities' } })
+    expect(sectorOf(other.ticker)).not.toBe('Utilities')
+    fireEvent.change(screen.getByLabelText('Find a company (ticker or name)'), { target: { value: other.ticker } })
+    expect(within(screen.getByTestId('search-results')).getAllByRole('button')[0].textContent).toContain(other.ticker)
+  })
+
+  it('shows at most 8 search results with a "more" line, and Escape closes the list and keeps focus in the box', () => {
+    render(<App snapshot={snapshot} />)
+    const box = screen.getByLabelText('Find a company (ticker or name)') as HTMLInputElement
+    fireEvent.change(box, { target: { value: 'Sample' } })
+    const results = screen.getByTestId('search-results')
+    expect(within(results).getAllByRole('button')).toHaveLength(8)
+    expect(results.textContent).toMatch(/and \d+ more/)
+    within(results).getAllByRole('button')[0].focus()
+    fireEvent.keyDown(within(results).getAllByRole('button')[0], { key: 'Escape' })
+    expect(screen.queryByTestId('search-results')).toBeNull()
+    expect(document.activeElement).toBe(box)
+    fireEvent.change(box, { target: { value: 'Sample C' } })
+    expect(screen.getByTestId('search-results')).toBeTruthy()
+  })
+
+  it('the legend text and the list heading name the selected period', () => {
+    render(<App snapshot={snapshot} />)
+    fireEvent.click(periodGroup().getByRole('button', { name: '3M' }))
+    expect(screen.getByTestId('legend').getAttribute('aria-label')).toContain('3-month')
+    expect(screen.getByRole('columnheader', { name: /^Change \(3M\)/ })).toBeTruthy()
+  })
+
+  it('keeps the long explanations and the full list closed behind disclosures, and no heading shows the map title', () => {
+    const { container } = render(<App snapshot={snapshot} />)
+    const details = [...container.querySelectorAll('details')]
+    expect(details.map((d) => d.querySelector('summary')!.textContent)).toEqual([`All companies (${snapshot.companies.length})`, 'Learn more: how to read this map'])
+    for (const d of details) expect(d.open).toBe(false)
+    fireEvent.click(screen.getByText('Learn more: how to read this map'))
+    expect(details[1].open).toBe(true)
+    expect(screen.queryByRole('heading', { name: /Performance/ })).toBeNull()
+  })
+
+  it('splits the eight changes into two four-column tables on a phone and keeps one row of eight otherwise', () => {
+    const pick = (box = screen.getByLabelText('Find a company (ticker or name)')) => {
+      fireEvent.change(box, { target: { value: snapshot.companies[0].ticker } })
+      fireEvent.keyDown(box, { key: 'Enter' })
+    }
+    const wide = window.innerWidth
+    render(<App snapshot={snapshot} />)
+    pick()
+    expect(within(screen.getByTestId('details')).getAllByRole('table')).toHaveLength(1)
+    expect(within(screen.getByTestId('details')).getAllByRole('columnheader')).toHaveLength(8)
+    cleanup()
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    try {
+      render(<App snapshot={snapshot} />)
+      pick()
+      const details = within(screen.getByTestId('details'))
+      expect(details.getAllByRole('table')).toHaveLength(2)
+      expect(details.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([...PERIOD_KEYS])
+      expect(details.getAllByRole('cell')).toHaveLength(8)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: wide, configurable: true })
     }
   })
 })

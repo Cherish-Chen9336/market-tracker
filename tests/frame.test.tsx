@@ -49,6 +49,7 @@ describe('frame', () => {
       const text = screen.getByTestId('sources').textContent!
       for (const name of ['Yahoo Finance chart feed', 'State Street SPY holdings', 'datasets/s-and-p-500-companies', 'Frankfurter']) expect(text).toContain(name)
       expect(text).toContain('European Central Bank')
+      expect(text).toContain('Wikipedia')
     }
     open('Compound interest')
     expect(screen.queryByTestId('sources')).toBeNull()
@@ -108,13 +109,35 @@ describe('shared pieces', () => {
 
 describe('focused controls stay clear of the fixed note bar', () => {
   // jsdom cannot scroll or lay out; the real check is the headless-browser Tab scan.
-  it('gives focusable elements a scroll margin built from the bar height', () => {
+  it('gives the scrolling root a bottom scroll padding built from the bar height (once: a margin on top of it doubles the reserve)', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    expect(css).toMatch(/scroll-margin-bottom:\s*calc\(var\(--note-h/)
     expect(css).toMatch(/scroll-padding-bottom:\s*calc\(var\(--note-h/)
+    expect(css).not.toMatch(/scroll-margin-bottom/)
   })
 })
 
-it('also gives the scrollable table region a scroll margin', () => {
-  expect(readFileSync('src/style.css', 'utf8')).toMatch(/\.scroll\s*\{\s*scroll-margin-bottom/)
+describe('R1 follow-ups', () => {
+  const open = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  it('puts the note bar height on the scrolling root as well as on the app, and removes it again', () => {
+    const { unmount } = render(<App snapshot={snapshot} />)
+    expect(document.documentElement.style.getPropertyValue('--note-h')).toMatch(/^\d+px$/)
+    unmount()
+    expect(document.documentElement.style.getPropertyValue('--note-h')).toBe('')
+  })
+
+  it('marks the pressed segment with more than colour and lets the group wrap', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).toMatch(/\.segmented button\[aria-pressed='true'\][^}]*text-decoration:\s*underline/)
+    expect(css).toMatch(/\.segmented\s*\{[^}]*flex-wrap:\s*wrap/)
+  })
+
+  it('on a phone the note follows the heatmap results (inside the heatmap section), not the end of the page', () => {
+    const { container } = render(<App snapshot={snapshot} />)
+    const section = container.querySelector('section.heatmap')!
+    expect(section.contains(screen.getByTestId('note'))).toBe(true)
+    expect(section.querySelector('[data-testid="details"]')!.compareDocumentPosition(screen.getByTestId('note')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    open('Strategy simulator')
+    expect(container.querySelector('main')!.contains(screen.getByTestId('note'))).toBe(true)
+  })
 })

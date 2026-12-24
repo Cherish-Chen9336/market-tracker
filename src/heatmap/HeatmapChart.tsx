@@ -8,6 +8,10 @@ import type { LeafInfo, TreeSector } from './model.ts'
 
 use([TreemapChart, SVGRenderer])
 
+/** Width of a sector name's text per character (as in measure.ts) and the room the "›" needs after it. */
+const CAPTION_CHAR = 6.8
+const CHEVRON_ROOM = 16
+
 interface Props {
   tree: TreeSector[]
   height: number
@@ -79,6 +83,10 @@ export function HeatmapChart({ tree, height, resetKey, onHover, onSelect, onSect
         {overlay.headers.map((h, i) => (
           <text key={h.name} x={h.x + 5} y={h.y + 13} className="sector-name" clipPath={`url(#sector-clip-${i})`}>
             {h.text}
+            {/* the small "›" says the name opens (zooms to) the sector; left out when there is no room for it */}
+            {h.text !== '' && !h.text.endsWith('...') && !h.text.endsWith('\u2026') && h.width >= h.text.length * CAPTION_CHAR + CHEVRON_ROOM && (
+              <tspan className="sector-chevron"> {'\u203A'}</tspan>
+            )}
           </text>
         ))}
         {overlay.labels.map((l) => (

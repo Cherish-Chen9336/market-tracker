@@ -1,20 +1,66 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { PERIOD_KEYS, type PeriodKey } from '../../scripts/periods.ts'
 import type { Snapshot, SnapshotCompany } from '../../scripts/types.ts'
-import { COLOUR_SCALE, NO_DATA_COLOUR, colourFor, legendStops, mapTitle, signedPercent } from './colors.ts'
+import { formatDay } from '../format.ts'
+import { Disclosure } from '../ui/Disclosure.tsx'
+import { Segmented } from '../ui/Segmented.tsx'
+import { COLOUR_SCALE, NO_DATA_COLOUR, colourFor, mapTitle, signedPercent } from './colors.ts'
 import { HeatmapChart } from './HeatmapChart.tsx'
 import { buildTree, searchCompanies, sectorsOf, sortCompanies, type LeafInfo, type SortKey } from './model.ts'
 
-const pct0 = (fraction: number): string => `${Math.round(fraction * 100)}%`
+const PHONE_WIDTH = 700
+const PHONE_MAP_HEIGHT = 480
+const MIN_MAP_HEIGHT = 430
+/** Room kept for the one details row under the map (it keeps this height whether or not a company is picked). */
+const DETAILS_ROW_HEIGHT = 56
+const RESIZE_DELAY_MS = 150
+const MAX_RESULTS = 8
 
-export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
+const PERIOD_WORDS: Record<PeriodKey, string> = {
+  '1D': '1-day',
+  '1W': '1-week',
+  '1M': '1-month',
+  '3M': '3-month',
+  '6M': '6-month',
+  '1Y': '1-year',
+  '5Y': '5-year',
+  '10Y': '10-year',
+}
+
+/** The seven legend steps, as fractions of the period's full-colour move: -1 ... 0 ... +1. */
+export const LEGEND_STEPS = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1] as const
+
+/** A legend number such as "-3%", "+1.7%", "0%", "+267%": a whole number from 10 up, one decimal below that. */
+export function legendLabel(change: number): string {
+  const pct = change * 100
+  const abs = Math.abs(pct)
+  const text = abs >= 10 ? String(Math.round(abs)) : String(Math.round(abs * 10) / 10)
+  return pct === 0 || Number(text) === 0 ? '0%' : `${pct > 0 ? '+' : '-'}${text}%`
+}
+
+const MEMBERS_CAPTION = "5Y and 10Y show today's index members only, including how they did before they joined. Not the index's own history."
+
+/** The map's height: the window's height less what sits above the map, the details row and the note bar; fixed on a phone. */
+function computeLayout(mapTop: number | null): { narrow: boolean; height: number } {
+  const narrow = window.innerWidth < PHONE_WIDTH
+  if (narrow) return { narrow, height: PHONE_MAP_HEIGHT }
+  const note = document.querySelector('.note-bar')?.getBoundingClientRect().height ?? 0
+  const top = mapTop ?? 0
+  return { narrow, height: Math.max(MIN_MAP_HEIGHT, Math.floor(window.innerHeight - top - DETAILS_ROW_HEIGHT - note - 16)) }
+}
+
+export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapshot; noteSlot?: ReactNode }) {
   const [period, setPeriod] = useState<PeriodKey>('1D')
   const [zoom, setZoom] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [resultsOpen, setResultsOpen] = useState(true)
   const [hovered, setHovered] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('share')
   const [descending, setDescending] = useState(true)
+  const [layout, setLayout] = useState(() => (typeof window === 'undefined' ? { narrow: false, height: 600 } : computeLayout(null)))
+  const mapRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const byTicker = useMemo(() => new Map(snapshot.companies.map((c) => [c.ticker, c])), [snapshot])
   const tree = useMemo(() => buildTree(snapshot, period, zoom), [snapshot, period, zoom])
@@ -24,9 +70,32 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
   const shown = byTicker.get(hovered ?? selected ?? '')
   const shareLabel = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
   const scale = COLOUR_SCALE[period]
-  const stops = legendStops()
-  const compact = typeof window !== 'undefined' && window.innerWidth < 700
-  const chartHeight = compact ? 520 : 600
+  const showMembers = period === '5Y' || period === '10Y'
+
+  // The map is as tall as the window allows; a window change is acted on at most once every 150 ms (each change rebuilds the chart).
+  useLayoutEffect(() => {
+    const apply = () => {
+      const top = mapRef.current ? mapRef.current.getBoundingClientRect().top + window.scrollY : null
+      const next = computeLayout(top)
+      setLayout((old) => (old.narrow === next.narrow && old.height === next.height ? old : next))
+    }
+    apply()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onResize = () => {
+      clearTimeout(timer)
+      timer = setTimeout(apply, RESIZE_DELAY_MS)
+    }
+    window.addEventListener('resize', onResize)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
+
+  // Typing opens the result list again after a pick or an Escape.
+  useEffect(() => {
+    setResultsOpen(true)
+  }, [query])
 
   const pick = (c: SnapshotCompany | LeafInfo) => {
     setSelected(c.ticker)
@@ -42,166 +111,224 @@ export function HeatmapScreen({ snapshot }: { snapshot: Snapshot }) {
       setDescending(key !== 'name')
     }
   }
-  const arrow = (key: SortKey) => (key === sortKey ? (descending ? ' (high to low)' : ' (low to high)') : '')
+  const ariaSort = (key: SortKey) => (key === sortKey ? (descending ? 'descending' : 'ascending') : undefined)
+  const arrow = (key: SortKey) => (key === sortKey ? (descending ? ' \u25BE' : ' \u25B4') : '')
+
+  // The eight changes are one row of eight headed cells; on a phone two tables of four, so nothing is wider than the screen.
+  const groups: PeriodKey[][] = layout.narrow ? [PERIOD_KEYS.slice(0, 4), PERIOD_KEYS.slice(4)] : [[...PERIOD_KEYS]]
 
   return (
     <section className="heatmap" aria-label="Heatmap">
-      <div className="periods" role="group" aria-label="Period">
-        {PERIOD_KEYS.map((p) => (
-          <button key={p} type="button" aria-pressed={p === period} onClick={() => setPeriod(p)}>
-            {p}
-          </button>
-        ))}
+      <div className="toolbar">
+        <span className="toolbar-title">S&amp;P 500</span>
+        <Segmented className="periods" label="Period" options={PERIOD_KEYS.map((p) => ({ value: p, label: p }))} value={period} onChange={setPeriod} />
+        <label className="sector-pick">
+          <select aria-label="Sector" value={zoom ?? ''} onChange={(e) => setZoom(e.target.value === '' ? null : e.target.value)}>
+            <option value="">All sectors</option>
+            {sectors.map((s) => (
+              <option key={s.name} value={s.name}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div
+          className="search"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && query.trim() !== '' && resultsOpen) {
+              setResultsOpen(false)
+              searchRef.current?.focus()
+            }
+          }}
+        >
+          <label htmlFor="company-search" className="sr-only">
+            Find a company (ticker or name)
+          </label>
+          <input
+            id="company-search"
+            ref={searchRef}
+            type="search"
+            value={query}
+            placeholder="Search ticker or name"
+            autoComplete="off"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && results[0]) {
+                pick(results[0])
+                setResultsOpen(false)
+              }
+            }}
+          />
+          {query.trim() !== '' && resultsOpen && (
+            <ul aria-label="Search results" data-testid="search-results">
+              {results.length === 0 && <li>No company found.</li>}
+              {results.slice(0, MAX_RESULTS).map((c) => (
+                <li key={c.ticker}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pick(c)
+                      setResultsOpen(false)
+                    }}
+                  >
+                    <span>
+                      {c.ticker} - {c.name}
+                    </span>
+                    <strong>{signedPercent(c.changes[period])}</strong> <span>({period})</span>
+                  </button>
+                </li>
+              ))}
+              {results.length > MAX_RESULTS && <li className="more">and {results.length - MAX_RESULTS} more: type more letters to narrow the list.</li>}
+            </ul>
+          )}
+        </div>
       </div>
 
-      <h3 data-testid="map-title">{mapTitle(period)}</h3>
-
-      <div className="sectors" role="group" aria-label="Zoom to a sector">
-        <button type="button" aria-pressed={zoom === null} onClick={() => setZoom(null)}>
-          All sectors
-        </button>
-        {sectors.map((s) => (
-          <button key={s.name} type="button" aria-pressed={zoom === s.name} onClick={() => setZoom(zoom === s.name ? null : s.name)}>
-            {s.name}
-          </button>
-        ))}
-      </div>
-
-      <div className="legend" data-testid="legend">
-        <span className="legend-label">Loss</span>
-        <span className="legend-bar" style={{ background: `linear-gradient(to right, ${stops.loss[1]}, ${stops.loss[0]} 50%, ${stops.gain[1]})` }} />
-        <span className="legend-label">Gain</span>
-        <span className="legend-scale">
-          full colour at -{pct0(scale)} or lower, 0%, +{pct0(scale)} or higher (bigger moves are shown at the same full colour)
+      <div className="asof" data-testid="map-asof">
+        <span className="when">
+          <strong>US market close · {formatDay(snapshot.marketDay)} · not live</strong>
         </span>
-        <span className="legend-nodata">
-          <span className="swatch" style={{ background: NO_DATA_COLOUR }} /> grey = no data
+        <span className="what" data-testid="map-what">
+          {PERIOD_WORDS[period]} price change, from {formatDay(snapshot.periodStarts[period] ?? 'n/a')} · box size = share of the index
         </span>
+        <div className="legend" role="group" aria-label={`Colour key, ${PERIOD_WORDS[period]} price change`} data-testid="legend">
+          {LEGEND_STEPS.map((f) => {
+            const change = f * scale
+            return (
+              <span className="step" key={f} data-change={change}>
+                <i style={{ background: colourFor(change, scale).colour }} />
+                <span>{legendLabel(change)}</span>
+              </span>
+            )
+          })}
+          <span className="step nodata">
+            <i style={{ background: NO_DATA_COLOUR }} />
+            <span>no data</span>
+          </span>
+        </div>
       </div>
 
-      <HeatmapChart tree={tree} height={chartHeight} resetKey={zoom ?? ''} onHover={(i) => setHovered(i?.ticker ?? null)} onSelect={pick} onSector={setZoom} />
-      <p className="hint">Hover or tap a box for details. Tap a sector name to zoom in; use the sector buttons above to zoom out.</p>
+      <div ref={mapRef} role="figure" aria-label={mapTitle(period)} data-testid="map-figure">
+        <HeatmapChart tree={tree} height={layout.height} resetKey={zoom ?? ''} onHover={(i) => setHovered(i?.ticker ?? null)} onSelect={pick} onSector={setZoom} />
+      </div>
 
       <div className="details" data-testid="details" aria-live="polite">
         {shown ? (
           <>
-            <h3>
+            <h3 className="details-who">
               {shown.name} ({shown.ticker})
             </h3>
-            <p>
-              Sector: {shown.sector}. {shareLabel}: {shown.share.toFixed(2)}%.
+            <p className="details-meta">
+              {shown.sector} · Share {shown.share.toFixed(2)}%
             </p>
-            <table>
-              <caption>Price change, all periods</caption>
-              <thead>
-                <tr>
-                  {PERIOD_KEYS.map((p) => (
-                    <th key={p} scope="col">
-                      {p}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  {PERIOD_KEYS.map((p) => (
-                    <td key={p} style={{ borderBottom: `4px solid ${colourFor(shown.changes[p], COLOUR_SCALE[p]).colour}` }}>
-                      {signedPercent(shown.changes[p])}
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
+            <div className="details-tables">
+              {groups.map((keys) => (
+                <table key={keys[0]}>
+                  <caption className="sr-only">Price change, {keys.join(', ')}</caption>
+                  <thead>
+                    <tr>
+                      {keys.map((p) => (
+                        <th key={p} scope="col">
+                          {p}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      {keys.map((p) => (
+                        <td key={p} style={{ borderBottom: `4px solid ${colourFor(shown.changes[p], COLOUR_SCALE[p]).colour}` }}>
+                          {signedPercent(shown.changes[p])}
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              ))}
+            </div>
           </>
         ) : (
-          <p>Pick a box, a search result or a list row to see the details here.</p>
+          <p className="details-empty">Pick a box, a search result or a list row to see the details here.</p>
         )}
       </div>
 
-      <div className="explain">
-        <p>
-          Box size = the company's {shareLabel.charAt(0).toLowerCase() + shareLabel.slice(1)}. Colour = price change over the
-          period: green = gain, red = loss, the brighter the bigger the move; the signed number is in each label, the details and the
-          list. One box per share class (for example GOOGL and GOOG are two boxes).
+      {showMembers && (
+        <p className="caption" data-testid="members-caption">
+          {MEMBERS_CAPTION}
         </p>
-        <p data-testid="map-dates">
-          Market day: {snapshot.marketDay}. Data refreshed: {snapshot.refreshedAt}. This period starts from {snapshot.periodStarts[period] ?? 'n/a'}.
-        </p>
-        <p data-testid="members-note" className={period === '5Y' || period === '10Y' ? 'emphasis' : undefined}>
-          The 5Y and 10Y views show only today's members of the index, including how they did before they joined it. They do not show how
-          the index itself did.
-        </p>
-        <p>Changes are price changes adjusted for share splits; dividends are not counted.</p>
-      </div>
+      )}
 
-      <div className="search">
-        <label htmlFor="company-search">Find a company (ticker or name)</label>
-        <input
-          id="company-search"
-          type="search"
-          value={query}
-          autoComplete="off"
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && results[0]) pick(results[0])
-          }}
-        />
-        {query.trim() !== '' && (
-          <ul aria-label="Search results" data-testid="search-results">
-            {results.length === 0 && <li>No company found.</li>}
-            {results.slice(0, 20).map((c) => (
-              <li key={c.ticker}>
-                <button type="button" onClick={() => pick(c)}>
-                  <span>
-                    {c.ticker} - {c.name}
-                  </span>
-                  <strong>{signedPercent(c.changes[period])}</strong> <span>({period})</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {noteSlot}
 
-      <div className="list">
-        <h3>All companies ({snapshot.companies.length})</h3>
-        <div className="sorts" role="group" aria-label="Sort the list">
-          <button type="button" onClick={() => sortBy('share')} aria-pressed={sortKey === 'share'}>
-            Sort by share{arrow('share')}
-          </button>
-          <button type="button" onClick={() => sortBy('change')} aria-pressed={sortKey === 'change'}>
-            Sort by change ({period}){arrow('change')}
-          </button>
-          <button type="button" onClick={() => sortBy('name')} aria-pressed={sortKey === 'name'}>
-            Sort by name{arrow('name')}
-          </button>
-        </div>
-        <table data-testid="company-list">
-          <thead>
-            <tr>
-              <th scope="col">Company</th>
-              <th scope="col">Sector</th>
-              <th scope="col" title={shareLabel}>Share (%)</th>
-              <th scope="col">Change ({period})</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((c) => (
-              <tr key={c.ticker} aria-selected={c.ticker === selected}>
-                <th scope="row">
-                  <button type="button" onClick={() => pick(c)}>
-                    {c.ticker} <span className="name">{c.name}</span>
-                  </button>
-                </th>
-                <td>{c.sector}</td>
-                <td>{c.share.toFixed(2)}%</td>
-                <td style={{ color: c.changes[period] === null ? undefined : c.changes[period]! > 0 ? 'var(--gain)' : c.changes[period]! < 0 ? 'var(--loss)' : undefined }}>
-                  {signedPercent(c.changes[period])}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="stack">
+        <Disclosure summary={`All companies (${snapshot.companies.length})`} className="all-companies">
+          {showMembers && <p className="caption">{MEMBERS_CAPTION}</p>}
+          <div className="list">
+            <div className="list-scroll">
+              <table data-testid="company-list">
+                <thead>
+                  <tr>
+                    <th scope="col" aria-sort={ariaSort('name')}>
+                      <button type="button" onClick={() => sortBy('name')}>
+                        Company{arrow('name')}
+                      </button>
+                    </th>
+                    <th scope="col">Sector</th>
+                    <th scope="col" title={shareLabel} aria-sort={ariaSort('share')}>
+                      <button type="button" onClick={() => sortBy('share')}>
+                        Share{arrow('share')}
+                      </button>
+                    </th>
+                    <th scope="col" aria-sort={ariaSort('change')}>
+                      <button type="button" onClick={() => sortBy('change')}>
+                        Change ({period}){arrow('change')}
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((c) => (
+                    <tr key={c.ticker} aria-selected={c.ticker === selected}>
+                      <th scope="row">
+                        <button type="button" onClick={() => pick(c)}>
+                          {c.ticker} <span className="name">{c.name}</span>
+                        </button>
+                      </th>
+                      <td>{c.sector}</td>
+                      <td>{c.share.toFixed(2)}%</td>
+                      <td style={{ color: c.changes[period] === null ? undefined : c.changes[period]! > 0 ? 'var(--gain)' : c.changes[period]! < 0 ? 'var(--loss)' : undefined }}>
+                        {signedPercent(c.changes[period])}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </Disclosure>
+
+        <Disclosure summary="Learn more: how to read this map" className="learn-more">
+          <div className="explain">
+            <p>
+              Box size = the company's {shareLabel.charAt(0).toLowerCase() + shareLabel.slice(1)}. Colour = price change over the period: green =
+              gain, red = loss, the brighter the bigger the move; the signed number is in each label, the details and the list. One box per
+              share class (for example GOOGL and GOOG are two boxes).
+            </p>
+            <p>
+              Full colour at -{Math.round(scale * 100)}% or lower, 0%, +{Math.round(scale * 100)}% or higher (bigger moves are shown at the same
+              full colour). Grey = no data.
+            </p>
+            <p data-testid="map-dates">
+              Market day: {snapshot.marketDay}. Data refreshed: {snapshot.refreshedAt}. This period starts from {snapshot.periodStarts[period] ?? 'n/a'}.
+            </p>
+            <p data-testid="members-note">
+              The 5Y and 10Y views show only today's members of the index, including how they did before they joined it. They do not show how
+              the index itself did.
+            </p>
+            <p>Changes are price changes adjusted for share splits; dividends are not counted.</p>
+            <p className="hint">Hover or tap a box for details. Tap a sector name to zoom in; use the Sector drop-down above to zoom out.</p>
+          </div>
+        </Disclosure>
       </div>
     </section>
   )

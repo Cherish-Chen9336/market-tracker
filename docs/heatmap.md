@@ -17,17 +17,27 @@ brighter the colour, the bigger the move. Grey means no data (never a guessed nu
   left out when they would not fit. Colour is never the only signal: the signed number is also in the
   details panel and the list. A move too small to show at two decimals reads "+<0.01%" or "-<0.01%";
   "0.00%" means exactly zero.
+- **Layout (redesign R2):** one toolbar (the eight periods as a joined strip, a "Sector" drop-down,
+  a search box), then the line "US market close · <day> · not live" with, in grey, "<period> price
+  change, from <start day> · box size = share of the index" and a seven-step colour key with its
+  numbers (drawn with the map's own colour function, so key and map agree), then the map (as tall as
+  the window allows on a laptop, 480 pixels on a phone), then one details row. The list of all
+  companies and the long explanations sit behind two closed headings ("All companies (503)",
+  "Learn more: how to read this map"). Sector names in the map carry a small "›" (they open the sector).
+  The map's own name for screen readers is the old title ("S&P 500 - 1-Day Performance").
 - **Details:** hover or tap a box, a search result or a list row: company, sector, share, and the
-  change for all eight periods. Picking a company (search, list, keyboard, tap) always wins over an
+  change for all eight periods (one row of eight headed cells; two tables of four on a phone, so the
+  page never scrolls sideways). Picking a company (search, list, keyboard, tap) always wins over an
   earlier hover.
 - **Sector captions** sit in an 18-pixel band at the top of each sector (reserved by the chart on the
   sector itself, so company boxes never start under a caption). On narrow screens a long name is
   cut with "..." to the sector's width; the full name is on the sector button.
-- **Sector zoom:** tap a sector name in the map or use the sector buttons.
+- **Sector zoom:** tap a sector name in the map or use the Sector drop-down.
 - **Search and list:** the search box finds any company by ticker or name; the list shows all
-  companies and sorts by share, change or name. Both work by keyboard and on a phone.
-- **Under the map:** what size and colour mean, the market day and refresh time, and that the 5Y and
-  10Y views show only today's members of the index.
+  companies and sorts by its column headings (Company, Share, Change). Both work by keyboard and on a phone.
+- **Under the map:** the advice note, and whenever 5Y or 10Y is selected a one-line caption that those
+  views show only today's members of the index (also at the top of the opened list). What size and
+  colour mean, the market day and refresh time, and the full members sentence are in "Learn more".
 
 ## How the data gets into the page
 
