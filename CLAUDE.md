@@ -22,8 +22,11 @@ from real data is shared by a private link.
 
 ## Not advice
 
-- Every screen shows: "Based on past data. Not investment advice. Past
-  results do not predict future results."
+- The heatmap and the simulator show: "Based on past data. Not investment
+  advice. Past results do not predict future results."
+- The compound interest screen shows its own note instead: it is arithmetic
+  on the numbers entered, not a forecast and not advice. It uses no market
+  data and shows no market-data date.
 - No forecasts, no buy or sell suggestions, no "best strategy" label. Word
   results as what happened in a stated past period.
 - State the limits wherever results appear: no taxes, no fees, no inflation,
@@ -117,7 +120,7 @@ from real data is shared by a private link.
     commit messages, the history about to be pushed, or the built page;
   - no downloaded data, snapshot, built page or screenshot of real figures
     in the repository.
-- The built page opens with the network off; the advice note is on every screen.
+- The built page opens with the network off; the heatmap and simulator show the past-data note, and the compound screen shows its own note.
 - After a data refresh: the script's report is read, warnings are followed
   up, and the market day on the page matches the report.
 

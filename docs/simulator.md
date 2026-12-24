@@ -21,7 +21,7 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
 - **Never:** a "best strategy" label, a forecast, a recommendation.
 - **Limits shown next to the results:** no taxes, no fees, no inflation, waiting cash earns nothing,
   reference exchange rates, China's yearly foreign-exchange quota not modelled, a hypothetical index
-  investment, the past does not predict the future. The advice note is on every screen; the compound calculator has its own wording because it uses no market data. Purchases of 0.00 RMB are never listed: an amount too small to split into purchases of at least 0.01 RMB is refused.
+  investment, the past does not predict the future. The heatmap and the simulator show the past-data advice note; the compound calculator shows its own note (arithmetic on the numbers entered, not a forecast, not advice) because it uses no market data. Purchases of 0.00 RMB are never listed: an amount too small to split into purchases of at least 0.01 RMB is refused.
 - **Messages instead of numbers:** empty or non-numeric fields, an amount of zero or less or with more
   than two decimals, no start date, a start date outside the data (the message names the data range), a
   dip size of 0% or 100% or more, parts that are not a whole number from 1 to 100, a DCA window longer
