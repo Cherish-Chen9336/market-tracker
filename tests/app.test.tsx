@@ -15,7 +15,7 @@ describe('skeleton', () => {
         expect(screen.queryByTestId('data-date')).toBeNull()
         expect(screen.getByTestId('note').textContent).toBe(CALC_NOTE)
       } else {
-        expect(screen.getByTestId('data-date').textContent).toContain('Data date')
+        expect(screen.getByTestId('data-date').textContent).toContain('US market close')
         expect(screen.getByTestId('note').textContent).toBe(NOTE)
       }
     }

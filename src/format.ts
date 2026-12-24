@@ -43,3 +43,20 @@ export const formatAxis = (n: number): string => {
   if (abs >= 1e3) return `${shortest(n / 1e3)}k`
   return shortest(n)
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** A day for display only: "2026-12-23" -> "23 Dec 2026". Anything that is not a plain YYYY-MM-DD day is returned as it came. */
+export const formatDay = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!m || +m[2] < 1 || +m[2] > 12) return iso
+  return `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`
+}
+
+/** A refresh time for display only, in UTC: "2026-12-24T10:25:41.000Z" -> "24 Dec 2026 10:25 UTC". Text that is not a date-time is returned as it came. */
+export const formatRefreshed = (iso: string): string => {
+  const t = new Date(iso)
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(iso) || Number.isNaN(t.getTime())) return iso
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} UTC`
+}

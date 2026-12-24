@@ -1,19 +1,65 @@
-:root { --gain: #147a37; --loss: #d12a37; color-scheme: light; font-family: system-ui, sans-serif; }
-body { margin: 0; background: #f4f5f7; color: #1b1f27; }
-.app { max-width: 1500px; margin: 0 auto; padding: 8px 12px 40px; }
-h1 { font-size: 1.4rem; margin: 8px 0; }
+/* Named style values. Everything below uses these names; change a look here, once. */
+:root {
+  /* colours */
+  --gain: #147a37; --loss: #d12a37;
+  --bg: #f4f5f7; --surface: #ffffff; --ink: #14181f; --muted: #5b6472; --line: #dde0e5; --line-strong: #98a0ad;
+  --accent: #1b3a6b; --accent-ink: #ffffff; --map-ground: #111418; --danger: #b00020;
+  /* spacing and sizes */
+  --pad: 16px; --gap: 12px; --radius: 6px; --control: 36px; --page-max: 1600px;
+  /* type: the device's own font, with even-width digits */
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --fs: 14px; --fs-small: 12px; --fs-title: 15px;
+  color-scheme: light; font-family: var(--font); font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs); line-height: 1.4; }
+.app { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--pad) calc(var(--note-h, 0px) + var(--pad)); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; background: var(--surface); border-bottom: 1px solid var(--line); margin: 0 calc(-1 * var(--pad)); padding: 0 var(--pad); }
+.topbar h1.brand { font-size: var(--fs-title); font-weight: 650; margin: 0; padding: 12px 0; }
+.topbar nav { display: flex; gap: 2px; margin: 0; align-self: stretch; }
+.topbar nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 550; padding: 0 12px; min-height: 44px; }
+.topbar nav button[aria-current='page'] { background: none; color: var(--ink); border-bottom-color: var(--accent); }
+.date-line { margin: 0 0 0 auto; padding: 6px 0; color: var(--muted); font-size: var(--fs-small); }
+.date-line strong { color: var(--ink); font-weight: 600; }
+.sources { color: var(--muted); font-size: var(--fs-small); margin: 16px 0 0; }
+.note-bar { background: var(--surface); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-small); padding: 6px var(--pad); text-align: center; }
+.note-bar p { margin: 0; }
+@media (min-width: 700px) {
+  .note-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; }
+  html { scroll-padding-bottom: calc(var(--note-h, 0px) + 12px); }
+}
+@media (max-width: 699px) {
+  .app { padding-bottom: var(--pad); }
+  .topbar nav button { padding: 0 10px 0 0; }
+  .date-line { margin-left: 0; width: 100%; padding: 0 0 8px; }
+  .note-bar { text-align: left; background: none; border-top: 0; padding: 8px 0 0; }
+}
 h2 { font-size: 1.2rem; margin: 12px 0 4px; }
 h3 { font-size: 1.05rem; margin: 10px 0 6px; }
 nav, .periods, .sectors, .sorts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-button { font: inherit; padding: 6px 10px; min-height: 36px; border: 1px solid #98a0ad; border-radius: 6px; background: #fff; cursor: pointer; }
-button[aria-pressed='true'], button[aria-current='page'] { background: #1b3a6b; color: #fff; border-color: #1b3a6b; }
-button:focus-visible, input:focus-visible { outline: 3px solid #f5a623; outline-offset: 2px; }
-.sample-banner { background: #b00020; color: #fff; font-weight: bold; padding: 10px; text-align: center; font-size: 1.1rem; margin: 6px 0; }
+button { font: inherit; padding: 6px 10px; min-height: var(--control); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+button[aria-pressed='true'], button[aria-current='page'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Focus ring: dark ink with a page-coloured halo, clearly visible on the page and on white panels. */
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 4px var(--bg); }
+.sample-banner { background: var(--danger); color: #fff; font-weight: bold; padding: 10px; text-align: center; font-size: 1.1rem; margin: 6px 0; }
+/* Shared pieces (src/ui) */
+.disclosure { border-top: 1px solid var(--line); margin: 0; }
+.disclosure > summary { cursor: pointer; font-weight: 550; padding: 10px 2px; min-height: 28px; }
+.disclosure-body { padding: 0 2px 12px 16px; }
+.segmented { display: inline-flex; border-radius: var(--radius); }
+.segmented button { border-radius: 0; margin-left: -1px; min-width: 38px; }
+.segmented button:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; }
+.segmented button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; }
+.card-label { color: var(--muted); font-size: var(--fs-small); }
+.card-value { font-size: 22px; font-weight: 650; margin: 4px 0 2px; letter-spacing: -0.01em; }
+.card-detail { color: var(--muted); font-size: var(--fs-small); }
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 0.85rem; }
 .legend-bar { display: inline-block; width: 220px; height: 14px; border: 1px solid #444; }
 .legend-scale { color: #444; }
 .swatch { display: inline-block; width: 14px; height: 14px; vertical-align: middle; border: 1px solid #444; }
-.treemap { width: 100%; background: #111418; }
+.treemap { width: 100%; background: var(--map-ground); }
 .hint, .explain { font-size: 0.9rem; color: #333; }
 .emphasis { font-weight: bold; background: #fff3cd; padding: 6px; }
 .details { background: #fff; border: 1px solid #ccd0d7; border-radius: 6px; padding: 4px 12px; min-height: 80px; }
