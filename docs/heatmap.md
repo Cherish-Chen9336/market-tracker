@@ -14,7 +14,7 @@ brighter the colour, the bigger the move. Grey means no data (never a guessed nu
 - **Colour scale** (full colour at this move or bigger; `src/heatmap/colors.ts`): 1D 3%, 1W 5%,
   1M 10%, 3M 15%, 6M 20%, 1Y 40%, 5Y 150%, 10Y 400%. A bigger move is shown at the same full colour.
 - **Labels** (ticker and signed change) are drawn by the page over the chart, sized to each box and
-  left out when they would not fit. Colour is never the only signal: the signed number is also in the
+  left out when they would not fit (the words "no data" are wider than a number, so a small box that fits a number may hide them). Colour is never the only signal: the signed number is also in the
   details panel and the list. A move too small to show at two decimals reads "+<0.01%" or "-<0.01%";
   "0.00%" means exactly zero.
 - **Layout (redesign R2):** one toolbar (the eight periods as a joined strip, a "Sector" drop-down,
@@ -43,6 +43,7 @@ brighter the colour, the bigger the move. Grey means no data (never a guessed nu
   each company's full name, small, under its ticker. Where the eight period buttons cannot fit one row
   (under 360 px) they form two even rows of four. Search and drop-down borders are at least 3 to 1
   against the page and white.
+- **Sources:** the note bar at the bottom names the four data sources, including the companies list "from Wikipedia" (credit required by its licence).
 - **Under the map:** the advice note, and whenever 5Y or 10Y is selected a one-line caption that those
   views show only today's members of the index (also at the top of the opened list). What size and
   colour mean, the market day and refresh time, and the full members sentence are in "Learn more".

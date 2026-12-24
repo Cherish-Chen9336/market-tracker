@@ -7,6 +7,10 @@ export const LINE_PATTERN_NAMES = ['solid', 'dashed', 'dotted'] as const
 export const LINE_DASHES = ['', '7 4', '1.5 4'] as const
 const GRID_LINE = '#e6e8ec'
 const TEXT = '#4a5260'
+/** Small markers, so the line pattern stays visible under them; dollar-cost averaging buys about once a month, so its markers are the smallest. */
+const SYMBOL_SIZES = [7, 4, 7] as const
+/** A line with more purchase dates than this has no markers (they would hide its dash pattern); "Purchases" lists every one. */
+export const MAX_MARKERS = 24
 const SYMBOLS = ['circle', 'diamond', 'triangle'] as const
 
 /** One line chart: each strategy's account value in RMB over time. Purchase markers belong to their line (hide the line, the markers go too). All lines start at the start amount. */
@@ -33,11 +37,11 @@ export function simulatorOption(output: SimOutput) {
       data: r.ledger.map((row) => [row.date, row.valueRmb]),
       markPoint: {
         symbol: SYMBOLS[i],
-        symbolSize: 10,
+        symbolSize: SYMBOL_SIZES[i],
         itemStyle: { color: LINE_COLOURS[i], borderColor: '#fff', borderWidth: 1 },
         label: { show: false },
         tooltip: { trigger: 'item' as const, formatter: (p: { data?: { tooltip?: string } }) => p.data?.tooltip ?? '' },
-        data: markers.filter((m) => m.coord[1] !== null),
+        data: markers.length > MAX_MARKERS ? [] : markers.filter((m) => m.coord[1] !== null),
       },
     }
   })

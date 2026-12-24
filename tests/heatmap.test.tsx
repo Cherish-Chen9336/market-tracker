@@ -7,7 +7,7 @@ import { App } from '../src/App.tsx'
 import { formatDay } from '../src/format.ts'
 import { COLOUR_SCALE, NO_DATA_COLOUR, ZERO_COLOUR, colourFor, mapTitle, shortPercent, signedPercent } from '../src/heatmap/colors.ts'
 import { legendLabel } from '../src/heatmap/HeatmapScreen.tsx'
-import { buildTree, searchCompanies, sortCompanies } from '../src/heatmap/model.ts'
+import { buildTree, labelFontSize, searchCompanies, sortCompanies } from '../src/heatmap/model.ts'
 
 // The chart itself needs a real browser; here it is replaced by a stand-in that shows the data it was given.
 vi.mock('../src/heatmap/HeatmapChart.tsx', () => ({
@@ -168,6 +168,21 @@ describe('review fixes', () => {
       expect(f(0.00004999)).toBe('+<0.01%')
       expect(f(-0.0001)).toBe('-0.01%')
       expect(f(0.0001)).toBe('+0.01%')
+    }
+  })
+
+  it('says "no data" in words for a missing company change, in both texts, and a tiny box hides it instead of overflowing', () => {
+    expect(signedPercent(null)).toBe('no data')
+    expect(shortPercent(null)).toBe('no data')
+    // 'no data' is wider than '+1.23%', so a box that fits the number may be too small for the words: then no label is drawn.
+    const fits = labelFontSize(60, 40, 'AB', 0.0123)
+    expect(fits).toBeGreaterThan(0)
+    expect(labelFontSize(60, 40, 'AB', null)).toBeLessThanOrEqual(fits)
+    expect(labelFontSize(30, 40, 'AB', null)).toBe(0)
+    // Whatever font size is chosen, the text (7 characters at 0.68 em each) stays inside the box width.
+    for (const w of [20, 40, 60, 90, 140]) {
+      const size = labelFontSize(w, 80, 'AB', null)
+      if (size > 0) expect(7 * 0.68 * size).toBeLessThanOrEqual(w - 6)
     }
   })
 

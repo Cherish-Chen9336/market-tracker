@@ -4,6 +4,7 @@ import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, form
 import { Card } from '../ui/Card.tsx'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
+import { useCompact } from '../ui/useCompact.ts'
 import { SimulatorChart } from './SimulatorChart.tsx'
 import { LINE_COLOURS, LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
 import {
@@ -41,7 +42,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   const first = snapshot.index[0]?.date
   const last = snapshot.index[snapshot.index.length - 1]?.date
   const result = useMemo(() => runSimulation(snapshot, input), [snapshot, input])
-  const compact = typeof window !== 'undefined' && window.innerWidth < 700
+  const compact = useCompact()
 
   if (!first || !last) {
     return (
@@ -111,12 +112,30 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
               {result.message}
             </p>
             <LimitsLine />
-            <HowItWorks first={first} last={last} />
+            <div className="stack">
+              <LimitsDisclosure />
+              <HowItWorks first={first} last={last} />
+            </div>
           </>
         )}
         {noteSlot}
       </div>
     </section>
+  )
+}
+
+/** The full limits, the same in the result state and in the problem state. */
+function LimitsDisclosure() {
+  return (
+    <Disclosure summary="Limits">
+      <div data-testid="sim-limits">
+        <ul>
+          {LIMITS.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      </div>
+    </Disclosure>
   )
 }
 
@@ -141,7 +160,7 @@ function HowItWorks({ first, last }: { first: string; last: string }) {
         price-only index, whichever index you pick. Buying dips: one part is bought when the index closes a dip size below its highest close
         since the start, the next part at twice that fall, and so on; each purchase is made at the next trading day's close.
       </p>
-      <p className="hint">Markers sit on a line where that account bought; hover one for the amounts. The three lines start at the same amount.</p>
+      <p className="hint">Markers sit on a line where that account bought; hover one for the amounts. A line with more than 24 purchase dates (usually dollar-cost averaging) has no markers, so its pattern stays clear: every purchase is listed under "Purchases". The three lines start at the same amount.</p>
     </Disclosure>
   )
 }
@@ -191,7 +210,12 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
                   <Swatch index={i} /> {s.name} <span className="pattern">({LINE_PATTERN_NAMES[i]} line)</span>
                 </>
               }
-              value={<span data-testid={`card-${s.key}-final`}>{formatRmb(r.finalValue)}</span>}
+              value={
+                <dl className="final-value">
+                  <dt>Final value</dt>
+                  <dd data-testid={`card-${s.key}-final`}>{formatRmb(r.finalValue)}</dd>
+                </dl>
+              }
               detail={
                 <>
                   <span>
@@ -292,15 +316,7 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
           })}
         </Disclosure>
 
-        <Disclosure summary="Limits">
-          <div data-testid="sim-limits">
-            <ul>
-              {LIMITS.map((l) => (
-                <li key={l}>{l}</li>
-              ))}
-            </ul>
-          </div>
-        </Disclosure>
+        <LimitsDisclosure />
 
         <HowItWorks first={first} last={last} />
       </div>

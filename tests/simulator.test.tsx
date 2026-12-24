@@ -12,7 +12,7 @@ import type { Snapshot } from '../scripts/types.ts'
 
 // The chart needs a real browser; here it is replaced by a stand-in that shows the option it was given.
 vi.mock('../src/charts/EChart.tsx', () => ({
-  EChart: ({ option, testId }: { option: unknown; testId: string }) => <script type="application/json" data-testid={testId}>{JSON.stringify(option)}</script>,
+  EChart: ({ option, testId, height }: { option: unknown; testId: string; height: number }) => <script type="application/json" data-testid={testId} data-height={height}>{JSON.stringify(option)}</script>,
 }))
 
 afterEach(cleanup)
@@ -22,6 +22,7 @@ const open = (snapshot: Snapshot) => {
   fireEvent.click(screen.getByRole('button', { name: 'Simulator' }))
 }
 const chart = () => JSON.parse(screen.getByTestId('sim-chart').textContent!) as { series: { name: string; type: string; data: [string, number][] }[] }
+const chartHeight = () => Number(screen.getByTestId('sim-chart').getAttribute('data-height'))
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const cell = (key: string, row: string) => screen.getByTestId(`${key}:${row}`).textContent
 
@@ -209,8 +210,23 @@ describe('what the screen says besides the numbers', () => {
       expect(line.textContent).toContain(word)
     expect(screen.getByTestId('sim-limits').closest('details')!.open).toBe(false)
     expect(screen.getByTestId('note').textContent).toBe(NOTE)
-    const text = screen.getByRole('main').textContent!
-    expect(text).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow|forecast(?!\b)/i)
+    // Result copy = the heading, the cards, the sentences and the chart title; the limits and notes may say "not a forecast" / "does not predict".
+    fireEvent.click(screen.getByText('In words', { selector: 'summary' }))
+    const resultCopy = [
+      screen.getByTestId('sim-period'),
+      screen.getByTestId('sim-asof'),
+      screen.getByTestId('sim-cards'),
+      screen.getByTestId('sim-sentences'),
+      screen.getByText('Account value in RMB over time'),
+    ]
+      .map((e) => e.textContent)
+      .join(' ')
+    expect(resultCopy).toContain('lump sum turned')
+    expect(resultCopy).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow|\bforecast\w*\b|\bpredict\w*\b/i)
+    // Everywhere else, the only places the word "forecast" or "predict" appears are the plain sentences that deny one.
+    const rest = screen.getByRole('main').textContent!
+    expect(rest).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow/i)
+    for (const m of rest.matchAll(/[^.]*\b(?:forecast|predict)\w*\b[^.]*\./gi)) expect(m[0]).toMatch(/not a forecast|does not predict|do not predict|not predict/i)
     expect(screen.getByTestId('sentence-lumpSum').textContent).toMatch(/^In this period \(2022-01-03 to 2022-12-30\), lump sum turned 100,000 RMB into 300,000 RMB/)
   })
   it('has markers at each purchase, attached to their own line, grouped by date', () => {
@@ -405,6 +421,71 @@ describe('R3: cards, disclosures and the settings fold', () => {
     expect(screen.queryByTestId('sim-chart')).toBeNull()
     expect(screen.queryByTestId('card-lumpSum-final')).toBeNull()
     expect(screen.getByTestId('sim-limits-line').closest('details')).toBeNull()
+  })
+
+  it('the full "Limits" disclosure is there, and opens, also after the amount is cleared', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    type('Amount (RMB)', '')
+    expect(screen.getByTestId('sim-message')).toBeTruthy()
+    const summary = screen.getByText('Limits', { selector: 'summary' })
+    const d = summary.closest('details')!
+    expect(d.open).toBe(false)
+    fireEvent.click(summary)
+    expect(d.open).toBe(true)
+    for (const l of LIMITS) expect(screen.getByTestId('sim-limits').textContent).toContain(l)
+    // the same text in the result state
+    type('Amount (RMB)', '100000')
+    for (const l of LIMITS) expect(screen.getByTestId('sim-limits').textContent).toContain(l)
+  })
+
+  it('each card names its headline amount "Final value"', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    for (const s of STRATEGIES) {
+      const dd = screen.getByTestId(`card-${s.key}-final`)
+      expect(dd.tagName).toBe('DD')
+      expect((dd.previousElementSibling as HTMLElement).textContent).toBe('Final value')
+    }
+  })
+
+  it('the chart height follows the window when the phone is turned', () => {
+    const was = window.innerWidth
+    try {
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
+      open(doubled())
+      type('Start date', '2022-01-03')
+      expect(chartHeight()).toBe(380)
+      Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+      fireEvent(window, new Event('resize'))
+      expect(chartHeight()).toBe(300)
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
+      fireEvent(window, new Event('resize'))
+      expect(chartHeight()).toBe(380)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: was, configurable: true })
+    }
+  })
+
+  it('markers are small, so the line patterns (solid, dashed, dotted) stay visible', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    const c = chart() as unknown as { series: { lineStyle: { type: string }; markPoint: { symbolSize: number } }[] }
+    expect(c.series.map((s) => s.lineStyle.type)).toEqual(['solid', 'dashed', 'dotted'])
+    for (const s of c.series) expect(s.markPoint.symbolSize).toBeLessThanOrEqual(7)
+    expect(c.series[1].markPoint.symbolSize).toBeLessThanOrEqual(4)
+  })
+
+  it('a line with more than 24 purchase dates has no markers, one with 24 or fewer keeps them', () => {
+    const r = runSimulation(wobble(), { amount: '100000', start: '2021-01-04', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    if (!r.ok) throw new Error(r.message)
+    const rows = r.output.sim.dollarCostAveraging.ledger.slice(0, 40)
+    const buys = (n: number) => rows.slice(0, n).map((row) => ({ ...r.output.purchases.dollarCostAveraging[0], date: row.date }))
+    const marks = (n: number) =>
+      (simulatorOption({ ...r.output, purchases: { ...r.output.purchases, dollarCostAveraging: buys(n) } }) as unknown as { series: { markPoint: { data: unknown[] } }[] }).series[1].markPoint.data.length
+    expect(rows.length).toBeGreaterThan(25)
+    expect(marks(24)).toBe(24)
+    expect(marks(25)).toBe(0)
   })
 
   it('keeps the tables and long text behind closed disclosures, with the plan\'s names', () => {

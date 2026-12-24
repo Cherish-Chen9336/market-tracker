@@ -6,8 +6,8 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
 
 ## Simulator (tab "Simulator")
 
-- **Layout:** a settings panel at the left (three groups: Settings, Dollar-cost averaging, Buying dips), the results at the right. Below 700 pixels the panel sits above the results and is folded into one line, "Edit settings · amount · from date", closed at first so the results come first.
-- **First on screen:** the heading (amount, period, index), a grey line saying the results run to the US market close of the last data day, not live, and which index level is used; three figures in one quiet row (final value, gain or loss, yearly rate for each strategy, always in the same order, each with its line pattern: solid, dashed, dotted); directly under them the one-line list of every limit; then one chart without a box.
+- **Layout:** a settings panel at the left (three groups: Settings, Dollar-cost averaging, Buying dips), the results at the right. Below 700 pixels the panel sits above the results and is folded into one line, "Edit settings · amount · from date", closed at first so the results come first. The phone's own opening or closing is remembered when the screen is turned wide and back; if a field inside has focus when the screen becomes narrow, the panel stays open.
+- **First on screen:** the heading (amount, period, index), a grey line saying the results run to the US market close of the last data day, not live, and which index level is used; three figures in one quiet row (each card has the labelled "Final value" as its large figure, then gain or loss and yearly rate, for each strategy, always in the same order, each with its line pattern: solid, dashed, dotted); directly under them the one-line list of every limit; then one chart without a box (its height follows the window width, also when the phone is turned). When the input is wrong, a plain message replaces the figures and the chart, and the one-line limits, the "Limits" disclosure and "Learn more: how it works" stay.
 - **Behind a click:** "Compare all figures" (the nine-row table), "In words", "Purchases", "Limits" (the seven full sentences) and "Learn more: how it works" (the intro and hint sentences, word for word).
 
 - **Data:** the `index` and `fx` lists of the embedded snapshot (`src/simulator/model.ts`
@@ -17,11 +17,12 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
   February), index (S&P 500 with dividends reinvested by default, or price change only),
   dollar-cost-averaging window (whole period by default, 12 or 36 months), dip size (default 10%) and
   number of parts (default 4, at most 100).
-- **Output (all of this is on the screen; some of it behind the disclosures above):** one line chart (ECharts) of each account's RMB value, a marker on each line where it bought (same-day purchases share one marker with a tooltip), all three
+- **Output (all of this is on the screen; some of it behind the disclosures above):** one line chart (ECharts) of each account's RMB value, a small marker on each line where it bought (same-day purchases share one marker with a tooltip; a line with more than 24 purchase dates, in practice dollar-cost averaging, has no markers so that its dashed pattern stays clear, and "Purchases" lists every one), all three
   lines starting at the same amount; a results table (final value, gain, yearly rate, deepest fall,
   money invested, cash left, final value in US dollars, the value if the exchange rate had stayed at its
   start value, and the exchange-rate effect); every purchase per strategy (date, RMB spent, rate, index
   level); one sentence per strategy ("In this period (...), lump sum turned 100,000 RMB into ...").
+- **Sources line:** the note bar names the four data sources, including the open companies list "from Wikipedia" (credit required by its licence).
 - **Never:** a "best strategy" label, a forecast, a recommendation.
 - **Limits shown next to the results:** no taxes, no fees, no inflation, waiting cash earns nothing,
   reference exchange rates, China's yearly foreign-exchange quota not modelled, a hypothetical index

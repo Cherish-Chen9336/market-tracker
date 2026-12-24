@@ -151,6 +151,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .cards .card { border: 0; border-radius: 0; background: none; min-width: 0; }
 .cards .card + .card { border-left: 1px solid var(--line); }
+.final-value { margin: 0; }
+.final-value dt { color: var(--muted); font-size: var(--fs-small); font-weight: normal; letter-spacing: 0; }
+.final-value dd { margin: 0; }
 .cards .card-value { overflow-wrap: anywhere; line-height: 1.2; }
 .strategy-card .card-label { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--ink); font-weight: 600; }
 .strategy-card .pattern { color: var(--muted); font-weight: normal; }

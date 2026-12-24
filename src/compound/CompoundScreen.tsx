@@ -4,6 +4,7 @@ import { formatRmb, formatRmbSigned } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
+import { useCompact } from '../ui/useCompact.ts'
 import { COMPOUND_DEFAULTS, compoundOption, runCompound, yearRows, type CompoundInputs } from './model.ts'
 
 export const COMPOUND_LIMITS = [
@@ -24,7 +25,7 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
   const set = (key: keyof CompoundInputs, value: string) => setInput((cur) => ({ ...cur, [key]: value }))
   const result = useMemo(() => runCompound(input), [input])
   const option = useMemo(() => (result.ok ? compoundOption(result.output) : null), [result])
-  const compact = typeof window !== 'undefined' && window.innerWidth < 700
+  const compact = useCompact()
   const yearly = result.ok ? yearRows(result.output) : []
 
   const limitsLine = (

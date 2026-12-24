@@ -10,7 +10,7 @@ simulator (what a past lump sum, monthly buying, or buying after dips would
 have done, in RMB, using past index levels and past exchange rates), and a
 compound interest calculator. The app reads one local data snapshot; the
 browser never calls a data service. It is built as a single HTML file that
-opens offline.
+opens offline. The simulator and compound screens use a settings panel beside the results (folded into one line on a phone), three headline figures, a one-line list of limits and a chart, with the long tables and explanations behind closed headings.
 
 ## How to run
 

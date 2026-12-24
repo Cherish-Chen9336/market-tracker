@@ -70,7 +70,7 @@ export function signedPercent(change: number | null): string {
 
 /** Shorter text for small boxes. */
 export function shortPercent(change: number | null): string {
-  if (change === null) return 'n/a'
+  if (change === null) return 'no data'
   if (change === 0) return '0.00%'
   const pct = change * 100
   const abs = Math.abs(pct)
