@@ -74,16 +74,35 @@ export interface TierResult extends StrategyResult {
 
 const TOLERANCE = 1e-9
 
+/** Check the high settings; shared by the strategy and `fallFromHigh`. Throws `invalid-input`. */
+function checkHighSettings(high: unknown, rollingDays: unknown): void {
+  if (typeof rollingDays !== 'number' || !Number.isInteger(rollingDays) || rollingDays < 1) {
+    throw new CalcError('invalid-input', 'The rolling window must be a whole number of days, 1 or more.')
+  }
+  if (high !== 'start' && high !== 'rolling') {
+    throw new CalcError('invalid-input', 'The high must be "since the start" or "the last 252 trading days".')
+  }
+}
+
 /**
- * For each day after the start day: the earlier high (all closes from the start day to yesterday,
- * or at most the 251 closes before today, never before the start day) and whether today's close is
- * strictly above it. The signal loop and the fall series both use this.
+ * For each day after the start day (index i - s - 1): the earlier high (all closes from the start
+ * day to yesterday, or at most the 251 closes before today, never before the start day). Since the
+ * start, the maximum is carried forward day by day; a tie is not a new high, the value is the same.
  */
-function earlierHigh(days: Day[], s: number, i: number, rollingDays: number | null): number {
-  const from = rollingDays === null ? s : Math.max(s, i - (rollingDays - 1))
-  let h = -Infinity
-  for (let j = from; j < i; j++) h = Math.max(h, days[j].priceLevel)
-  return h
+function earlierHighs(days: Day[], s: number, rollingDays: number | null): number[] {
+  const out: number[] = []
+  let running = days[s].priceLevel
+  for (let i = s + 1; i < days.length; i++) {
+    if (rollingDays === null) {
+      out.push(running)
+      running = Math.max(running, days[i].priceLevel)
+    } else {
+      let h = -Infinity
+      for (let j = Math.max(s, i - (rollingDays - 1)); j < i; j++) h = Math.max(h, days[j].priceLevel)
+      out.push(h)
+    }
+  }
+  return out
 }
 
 /** Fall below the high on each day from the start day (0 on the start day and on new-high days). */
@@ -92,12 +111,15 @@ export function fallFromHigh(
   startDate: IsoDate,
   options: { high?: HighKind; rollingDays?: number } = {},
 ): { date: IsoDate; high: number; fall: number }[] {
+  const high = options.high ?? 'start'
+  const rollingDays = options.rollingDays ?? ROLLING_DAYS
+  checkHighSettings(high, rollingDays)
   const s = resolveStart(days, startDate)
-  const rollingDays = options.high === 'rolling' ? (options.rollingDays ?? ROLLING_DAYS) : null
+  const highs = earlierHighs(days, s, high === 'rolling' ? rollingDays : null)
   const out = [{ date: days[s].date, high: days[s].priceLevel, fall: 0 }]
   for (let i = s + 1; i < days.length; i++) {
     const close = days[i].priceLevel
-    const h = earlierHigh(days, s, i, rollingDays)
+    const h = highs[i - s - 1]
     out.push(close > h ? { date: days[i].date, high: close, fall: 0 } : { date: days[i].date, high: h, fall: (h - close) / h })
   }
   return out
@@ -128,9 +150,10 @@ function runCore(days: Day[], s: number, core: Core): TierResult {
   const available = core.rungs.map(() => true)
   const partTotal = dipCents > 0 ? core.partCount : 0 // no dip money: no parts, every signal finds nothing
   let nextPart = 0
+  const highs = earlierHighs(days, s, core.rollingDays)
   for (let i = s + 1; i < days.length; i++) {
     const close = days[i].priceLevel
-    const high = earlierHigh(days, s, i, core.rollingDays)
+    const high = highs[i - s - 1]
     if (close > high) {
       if (core.again) available.fill(true)
       continue
@@ -176,7 +199,7 @@ function checkAmountCents(amount: number): number {
     throw new CalcError('invalid-input', 'The amount must be a number above zero.')
   }
   const cents = toCents(amount)
-  if (cents < 1 || Math.abs(cents / 100 - amount) > 1e-9) {
+  if (!Number.isSafeInteger(cents) || cents < 1 || Math.abs(cents / 100 - amount) > 1e-9) {
     throw new CalcError('invalid-input', 'The amount must be a whole number of cents (at most 2 decimals).')
   }
   return cents
@@ -188,7 +211,8 @@ export function checkTiers(tiers: Tier[]): void {
     throw new CalcError('invalid-input', `There must be 1 to ${MAX_TIERS} tiers.`)
   }
   let shares = 0
-  tiers.forEach((t, i) => {
+  for (let i = 0; i < tiers.length; i++) {
+    const t = tiers[i]
     if (!t || typeof t.fall !== 'number' || !(t.fall > 0 && t.fall < 1)) {
       throw new CalcError('invalid-input', `The fall of tier ${i + 1} must be above 0% and below 100%.`)
     }
@@ -199,7 +223,7 @@ export function checkTiers(tiers: Tier[]): void {
       throw new CalcError('invalid-input', `The share of tier ${i + 1} must be a whole number of percent, 1 or more.`)
     }
     shares += t.share
-  })
+  }
   if (shares !== 100) {
     throw new CalcError('invalid-input', `The shares must add up to exactly 100% (they add up to ${shares}%).`)
   }
@@ -220,14 +244,10 @@ export function buyDipTiers(days: Day[], startDate: IsoDate, amount: number, opt
     throw new CalcError('invalid-input', 'After a new high, choose "buy again" or "buy once".')
   }
   const rollingDays = options.rollingDays ?? ROLLING_DAYS
-  if (!Number.isInteger(rollingDays) || rollingDays < 1) {
-    throw new CalcError('invalid-input', 'The rolling window must be a whole number of days, 1 or more.')
-  }
-  if (high !== 'start' && high !== 'rolling') {
-    throw new CalcError('invalid-input', 'The high must be "since the start" or "the last 252 trading days".')
-  }
+  checkHighSettings(high, rollingDays)
   const s = resolveStart(days, startDate)
-  const startCents = Math.floor((cents * startPercent) / 100)
+  // Exact for large amounts: split the cents into whole RMB and a remainder of 0-99 cents.
+  const startCents = Math.floor(cents / 100) * startPercent + Math.floor(((cents % 100) * startPercent) / 100)
   const dipCents = cents - startCents
   if (dipCents > 0 && dipCents < 100) {
     throw new CalcError('invalid-input', 'The money kept for dips is under 1 RMB, too small to cut into 100 parts.')

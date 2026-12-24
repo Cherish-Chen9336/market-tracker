@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  alignMarket,
   buyDips,
   buyDipsWithSignals,
   buyDipTiers,
@@ -191,6 +192,22 @@ describe('E10k the Simple plan through the shared loop equals the original funct
     same([100, 1e-8, 1e-8], AMOUNT, { dip: 0.9999999995, parts: 1 })
     same([100, 90, 80, 70], AMOUNT, { parts: 1 })
   })
+  it('E10k the data of E6f (price-only and valuation levels diverge)', () => {
+    const dates = weekdays('2022-01-03', '2022-01-05')
+    const days = alignMarket(
+      [
+        { date: dates[0], level: 100, priceLevel: 100 },
+        { date: dates[1], level: 100, priceLevel: 85 },
+        { date: dates[2], level: 100, priceLevel: 85 },
+      ],
+      [{ date: dates[0], rate: 7 }],
+    )
+    const a = buyDips(days, dates[0], AMOUNT)
+    const { signals, ...b } = buyDipsWithSignals(days, dates[0], AMOUNT)
+    expect(b).toEqual(a)
+    expect(a.purchases).toHaveLength(1)
+    expect(signals).toHaveLength(1)
+  })
   it('E10k odd amounts, purchase by purchase (amounts recorded from the code before the change)', () => {
     const closes = [100, 90, 110, 98, 97, 100, 80, 70, 95]
     const one = same(closes, 101.03, { parts: 4 })
@@ -352,5 +369,77 @@ describe('E10 invariants and average cash share', () => {
     expect(dollarCostAveraging(days, START, AMOUNT, { windowMonths: 1 }).averageCashShare).toBe(0)
     expect(buyDips(days, START, AMOUNT).averageCashShare).toBeGreaterThan(0)
     expect(EQUAL_TIERS.reduce((a, x) => a + x.share, 0)).toBe(100)
+  })
+})
+
+describe('E10 fix round: speed, validation, exact cents, cash share', () => {
+  const naiveHigh = (levels: number[], i: number, rolling: number | null) => {
+    let h = -Infinity
+    for (let j = rolling === null ? 0 : Math.max(0, i - (rolling - 1)); j < i; j++) h = Math.max(h, levels[j])
+    return h
+  }
+  const walk = (n: number, seed: number) => {
+    let x = seed
+    const next = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648)
+    const c = [100]
+    for (let i = 1; i < n; i++) c.push(Math.max(1, Math.round(c[i - 1] * (1 + (next() - 0.5) * 0.1))))
+    return c // rounded: plenty of ties
+  }
+  it('a 20,000-day series finishes quickly in both signal loop and fall series', () => {
+    const closes = walk(20_000, 7)
+    const days = fromLevels(weekdays('2022-01-03', '2100-12-31').slice(0, 20_000), closes)
+    const t0 = Date.now()
+    buyDipTiers(days, START, AMOUNT)
+    fallFromHigh(days, START)
+    expect(Date.now() - t0).toBeLessThan(1000)
+  })
+  it('results equal the naive full rescan on random walks (since start and rolling)', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const closes = walk(300, seed)
+      const days = consecutive(closes.slice(0, 250))
+      const c = closes.slice(0, 250)
+      for (const rolling of [null, 5, 252]) {
+        const series = fallFromHigh(days, START, rolling === null ? {} : { high: 'rolling', rollingDays: rolling })
+        for (let i = 1; i < c.length; i++) {
+          const h = naiveHigh(c, i, rolling)
+          const expected = c[i] > h ? { high: c[i], fall: 0 } : { high: h, fall: (h - c[i]) / h }
+          expect(series[i]).toMatchObject(expected)
+        }
+        const r = buyDipTiers(days, START, AMOUNT, rolling === null ? {} : { high: 'rolling', rollingDays: rolling })
+        for (const sg of r.signals) {
+          const i = c.findIndex((_, k) => days[k].date === sg.signalDate)
+          expect(sg.high).toBe(naiveHigh(c, i, rolling))
+        }
+      }
+    }
+  })
+  it('fallFromHigh checks the high settings like the strategy', () => {
+    const days = consecutive([100, 90, 95])
+    for (const rollingDays of [NaN, 1.5, 0, -3]) {
+      expectCode(() => fallFromHigh(days, START, { high: 'rolling', rollingDays }), 'invalid-input')
+      expectCode(() => buyDipTiers(days, START, AMOUNT, { high: 'rolling', rollingDays }), 'invalid-input')
+    }
+    expectCode(() => fallFromHigh(days, START, { high: 'weekly' as never }), 'invalid-input')
+    expectCode(() => buyDipTiers(days, START, AMOUNT, { high: 'weekly' as never }), 'invalid-input')
+  })
+  it('array holes in tiers give invalid-input', () => {
+    const days = consecutive([100, 90, 95])
+    // eslint-disable-next-line no-sparse-arrays
+    const holey = [{ fall: 0.05, share: 50 }, , { fall: 0.1, share: 50 }] as Tier[]
+    expectCode(() => buyDipTiers(days, START, AMOUNT, { tiers: holey }), 'invalid-input')
+    const lead = Array<Tier>(2)
+    lead[1] = { fall: 0.1, share: 100 }
+    expectCode(() => buyDipTiers(days, START, AMOUNT, { tiers: lead }), 'invalid-input')
+  })
+  it('start-day percent of cents is exact for large amounts', () => {
+    const r = buyDipTiers(consecutive([100, 100, 100]), START, 1_000_000_000_000.01, { startPercent: 99 })
+    expect(r.purchases[0].rmb).toBe(990_000_000_000)
+    expect(r.cashLeft).toBeCloseTo(10_000_000_000.01, 2)
+    expectCode(() => buyDipTiers(consecutive([100, 100]), START, 1e17, { startPercent: 50 }), 'invalid-input')
+  })
+  it('average cash share: daily ratio unrounded, one rounding at the end', () => {
+    const days = consecutive([100, 50.04576043068641])
+    const r = buyDipTiers(days, START, 2, { startPercent: 50 })
+    expect(r.averageCashShare).toBe(0.58323167)
   })
 })

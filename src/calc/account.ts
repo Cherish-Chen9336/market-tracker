@@ -80,7 +80,8 @@ export function runAccount(days: Day[], startIndex: number, totalCents: number, 
     const cash = fromCents(totalCents - boughtCents)
     const value = round8(holding + cash)
     ledger.push({ date: day.date, holdingRmb: round8(holding), cashRmb: round8(cash), valueRmb: value })
-    cashShareSum += value > 0 ? cash / value : 0
+    const total = holding + cash
+    cashShareSum += total > 0 ? cash / total : 0
     peak = Math.max(peak, value)
     deepestFall = Math.max(deepestFall, (peak - value) / peak)
   }
