@@ -42,6 +42,11 @@ export interface StrategyResult {
   /** Result had the rate stayed at its start-day value. */
   fixedRateFinal: number
   exchangeRateEffect: number
+  /**
+   * The average, over every trading day from the start day to the last day (both included), of
+   * cash divided by account value at that day's close, after that day's purchases (0 to 1).
+   */
+  averageCashShare: number
 }
 
 /** Turn planned purchases into the full account history and summary. */
@@ -60,6 +65,7 @@ export function runAccount(days: Day[], startIndex: number, totalCents: number, 
   let next = 0
   let peak = 0
   let deepestFall = 0
+  let cashShareSum = 0
   for (let i = startIndex; i < days.length; i++) {
     while (next < sorted.length && sorted[next].dayIndex <= i) {
       boughtCents += sorted[next].cents
@@ -74,6 +80,7 @@ export function runAccount(days: Day[], startIndex: number, totalCents: number, 
     const cash = fromCents(totalCents - boughtCents)
     const value = round8(holding + cash)
     ledger.push({ date: day.date, holdingRmb: round8(holding), cashRmb: round8(cash), valueRmb: value })
+    cashShareSum += value > 0 ? cash / value : 0
     peak = Math.max(peak, value)
     deepestFall = Math.max(deepestFall, (peak - value) / peak)
   }
@@ -101,5 +108,6 @@ export function runAccount(days: Day[], startIndex: number, totalCents: number, 
     finalUsd: round8(finalValue / last.rate),
     fixedRateFinal: round8(fixed),
     exchangeRateEffect: round8(finalValue - fixed),
+    averageCashShare: round8(cashShareSum / ledger.length),
   }
 }

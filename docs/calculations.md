@@ -350,5 +350,157 @@ balance 1,200.
 | Amount not a positive number; dip parts not a whole number >= 1; dip size not strictly between 0 and 1; window not a whole number >= 1 | `invalid-input` |
 | Compound interest: negative start amount, negative addition, yearly rate <= -100%, years negative or not a whole number of months, any non-finite number | `invalid-input` |
 | No data at all | `bad-data` |
+| Tiered dips: no tiers or more than 8; a fall of 0% or of 100% or more; falls not increasing; a share that is not a whole number of 1 or more; shares not adding to 100; start-day percent not a whole number from 0 to 100; dip money above zero but under 1 RMB (section 10) | `invalid-input` |
 
 **E9.** One test per row of the table.
+
+## 10. Tiered dips
+
+A **tier** is one rung of a ladder: a fall below the high (for example 15%)
+plus the share of the dip money bought when the price gets there. The Simple
+plan of section 6 is a separate setting and stays exactly as section 6 says;
+this section adds the Tiers plan. Everything here describes what a rule does
+with past prices. It is not advice and not a forecast.
+
+### Settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| Tier list | 1 to 8 tiers. Each has a **fall** (above 0% and below 100%, each larger than the one before) and a **share** (a whole number of percent, 1 or more). The shares add up to exactly 100. | 5 / 10 / 15 / 20 / 30, 20% each ("Equal") |
+| Bought on the start day | A whole percent from 0 to 100 of the money, bought at once at the start day's close. The rest is the **dip money**. | 0% |
+| After a new high | **Buy again**: every tier may buy again from whatever dip money is left. **Buy once**: each tier buys at most once in the whole run. | Buy again |
+| The high | **Since the start**: the highest close from the start day on. **Last 252 trading days**: the highest close among today and up to 251 earlier closes, never before the start day. | Since the start |
+
+A second ready-made list, **Growing**, has the same falls and shares
+10 / 15 / 20 / 25 / 30%.
+
+### The rule, step by step
+
+1. **Start day.** Buy "bought on the start day" percent of the money at the
+   start day's close: total cents x percent / 100, rounded down to a cent (0%
+   buys nothing). The rest is the dip money. Cut the dip money into **100
+   equal parts** of whole cents; the 100th part takes the remainder (the
+   rule of section 5). Parts are handed out in order, 1 to 100. A tier with
+   a share of 20% takes 20 parts.
+2. **Each later close**, on the price-only index (as in section 6):
+   - **Earlier high** = the highest of the earlier closes in the window: all
+     closes from the start day to yesterday; or, with the 252-day setting,
+     the up-to-251 closes before today, never before the start day.
+   - **New-high day**: today's close is strictly above the earlier high (a
+     tie is not a new high). No signal today; the fall of the day is 0%. With
+     "buy again", every tier becomes available again. With "buy once",
+     nothing changes. Purchases already scheduled for today still happen.
+   - **Otherwise** go through the tiers from the smallest fall to the
+     largest, skipping tiers that are not available. An available tier
+     **signals** if today's close is at or below earlier high x (1 - fall).
+     It then becomes unavailable (until the next new-high day; for good with
+     "buy once") and takes the next parts in order: as many as its share, or
+     as many as are left. Stop at the first available tier that is not
+     reached. The comparison uses the tolerance of section 6 (close <=
+     threshold x (1 + one billionth)), so a close exactly on a tier counts.
+3. **Purchase.** A signal that took at least one part buys at the **next
+   trading day's close**, at that day's rate: one purchase per tier signal.
+   The cash leaves the account on the purchase day, not the signal day.
+   Several tiers reached on one day give several purchases on the next day.
+4. **Every signal is recorded** with one of four outcomes: "bought" (the
+   full share), "bought, part of the share" (fewer parts were left), "no
+   money left" (no parts left), "data ended" (a signal on the last day: there
+   is no next close, nothing is bought, whether or not money was left).
+5. **Unspent money** stays as cash in the account and is reported.
+
+**The Simple plan through the same loop.** The Simple plan is this loop with
+the dip money cut into `P` parts instead of 100, one tier at each of X, 2X,
+... up to `P` levels (a level whose threshold is zero or below is left out),
+one part per tier, "buy again", "since the start", 0% on the start day. It
+keeps its own cut into `P` parts: 101 RMB in 4 parts is 25.25 each, where a
+cut into 100 parts first would give 25, 25, 25, 26. The code keeps the
+original function for the Simple plan and tests that the shared loop
+reproduces it purchase by purchase (E10k).
+
+**Fall from the high.** For charts, the same earlier-high rule gives the fall
+on each day: (earlier high - close) / earlier high, and 0 on the start day
+and on new-high days.
+
+**Average cash share** (every strategy's result): the average, over every
+trading day from the start day to the last day (both included), of cash
+divided by account value at that day's close, after that day's purchases.
+
+### Edge cases, decided
+
+- A fall through several tiers in one day: all of them signal that day.
+- A rebound before the purchase: the purchase still happens at the next
+  close, even if that close is a new high. The rule never cancels.
+- A rebound that stays below the high changes nothing; a tier does not
+  signal twice in the same fall.
+- With the 252-day high, after about a year the old peak leaves the window
+  and the earlier high comes down without a new high. Falls are then
+  measured from the lower figure; tiers do not become available again just
+  because of that.
+- A tier never reached: with "buy once" its share is cash for the whole run;
+  with "buy again" other tiers may spend it.
+- 100% on the start day: no dip money, no tier ever buys; the same as lump
+  sum. Allowed, not an error.
+- Dip money above zero but under 1 RMB (a part would be 0 cents): an
+  `invalid-input` message.
+- Bad settings: a message, never a number (section 9).
+
+All examples: amount 100,000, rate 7.0 flat, consecutive trading days D0, D1,
+D2 ...; valuation level = price level. "Final" is the value on the last day.
+
+**E10a. Five tiers, equal.** Closes 100, 94, 96, 89, 84, 79, 69, 75. Tiers
+5/10/15/20/30, 20% each (a part is 1,000; a tier takes 20,000). Signals on D1
+(94 <= 95), D3 (89 <= 90), D4 (84 <= 85), D5 (79 <= 80), D6 (69 <= 70);
+purchases of 20,000 at 96 (D2), 84, 79, 69, 75. Final (level 75) = 15,625 +
+17,857.142857 + 18,987.341772 + 21,739.130435 + 20,000 = **94,208.615064**.
+**E10b. Growing shares** 10/15/20/25/30, same closes: purchases of 10,000,
+15,000, 20,000, 25,000, 30,000: 7,812.5 + 13,392.857143 + 18,987.341772 +
+27,173.913043 + 30,000 = **97,366.611958**.
+**E10c. Three tiers in one day.** Closes 100, 84, 90, 95. D1 reaches 95, 90
+and 85 but not 80: three purchases of 20,000 at D2 (90). Final = 60,000 x
+95/90 + 40,000 cash = **103,333.333333**. Average cash share = (1 + 1 + 0.4 +
+40,000/103,333.333333) / 4 = **0.696774**.
+**E10d. Buy again against buy once.** Closes 100, 95, 101, 95, 90, 100. D1:
+the 5% tier, bought at 101 (D2). D2: new high 101. D3: 95 <= 95.95.
+*Buy again:* the 5% tier signals again, bought at D4 (90); D4: 90 <= 90.9,
+the 10% tier, bought at D5 (100). Final = 19,801.980198 + 22,222.222222 +
+20,000 + 40,000 = **102,024.202420**. *Buy once:* D3 nothing (the 5% tier is
+used); D4 the 10% tier, bought at D5. Final = 19,801.980198 + 20,000 +
+60,000 = **99,801.980198**.
+**E10e. Reached with no money left.** Tiers 5/10, shares 50/50, buy again.
+Closes 100, 95, 101, 95, 90, 95. 50,000 bought at D2 (101), 50,000 at D4
+(90); on D4 the 10% tier is reached and finds nothing: recorded "no money
+left", no purchase. Final = 47,029.702970 + 52,777.777778 =
+**99,807.480748**.
+(D1: the 5% tier takes 50 parts, bought at D2. D3: the 5% tier signals again and takes the other 50, bought at D4. D4: 90 <= 101 x 0.9 = 90.9, the 10% tier is reached with nothing left.)
+**E10f. Half on the start day.** Closes 100, 94, 96, 110; equal tiers. 50,000
+at D0; the 5% tier takes 20% of the 50,000 dip money = 10,000 at D2 (96).
+Final = 55,000 + 11,458.333333 + 40,000 = **106,458.333333**.
+**E10g. The rolling high.** Tiers 5/10, shares 30/70, buy again, closes 100,
+94, 93, 92, 93.5, 88, 90, 99. *Window of 3 days (today and the 2 before):* D1
+the 5% tier (30,000 at D2, 93). D3: the 100 has left the window, earlier high
+94, no new high, no signal. D4: 93.5 is above 93 and 92: new high, tiers
+available again. D5: 88 <= 93.5 x 0.95 = 88.825: the 5% tier again (30,000 at
+D6, 90). Final (99) = 31,935.483871 + 33,000 + 40,000 = **104,935.483871**.
+*Since the start:* D4 is not a new high; D5 88 <= 90: the 10% tier (70,000 at
+D6). Final = 31,935.483871 + 77,000 = **108,935.483871**. (The 3-day window
+is a test setting of the code; the screen offers only 252.)
+**E10h. Never triggered.** One tier at 40%, closes 100, 95, 90, 70, 80: no
+purchase; final **100,000**, cash 100,000, average cash share 1.
+**E10i. Rebound before the purchase.** Closes 100, 80, 99, equal tiers: four
+tiers signal on D1 and buy 80,000 at D2 (99). Final **100,000**.
+**E10j. Part of a share.** Tiers 5/10, shares 60/40, buy again, closes 100,
+95, 101, 95, 96: 60,000 at D2; new high; the 5% tier signals again on D3 and
+only 40 parts are left: 40,000 at D4, outcome "bought, part of the share".
+Final (96) = 60,000 x 96/101 + 40,000 = **97,029.702970**.
+**E10k. Same as before.** For the Simple plan, on the data of E6a-E6i and on
+odd amounts (101.03 RMB in 4 parts, and 100,000.01 RMB in 3 parts), the shared
+loop gives every purchase date and amount, every ledger row and the summary
+equal to the original function's (recorded from the unchanged code before the
+change: 25.25, 25.25, 25.25, 25.28 and 33,333.33, 33,333.33, 33,333.35). 100%
+on the start day equals lump sum on the data of E3a.
+**E10l. Small cases.** A tie with the high is not a new high; a peak leaving
+the 252-day window lowers the high without making tiers available; a close
+just inside and just outside the tolerance; a signal on the last day, with
+and without money left ("data ended" both times, nothing bought); dip money
+of 0 (allowed) and of 0.50 RMB (message).
+**E10m. Errors.** One test per bad setting in the table of section 9.

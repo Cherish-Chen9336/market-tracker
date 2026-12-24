@@ -1,0 +1,356 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buyDips,
+  buyDipsWithSignals,
+  buyDipTiers,
+  CalcError,
+  dollarCostAveraging,
+  EQUAL_TIERS,
+  fallFromHigh,
+  GROWING_TIERS,
+  lumpSum,
+  type StrategyResult,
+  type Tier,
+  type TierOptions,
+} from '../src/calc/index.ts'
+import { consecutive, fromLevels, weekdays } from './fixtures/make.ts'
+
+const AMOUNT = 100_000
+const START = '2022-01-03'
+
+function expectCode(fn: () => unknown, code: string) {
+  try {
+    fn()
+  } catch (e) {
+    expect(e).toBeInstanceOf(CalcError)
+    expect((e as CalcError).code).toBe(code)
+    expect((e as CalcError).message.length).toBeGreaterThan(10)
+    return
+  }
+  throw new Error('expected a CalcError but nothing was thrown')
+}
+
+/** Section 7 invariants. */
+function expectInvariants(r: StrategyResult) {
+  const last = r.ledger[r.ledger.length - 1]
+  expect(last.holdingRmb + last.cashRmb).toBeCloseTo(r.finalValue, 6)
+  const sum = r.purchases.reduce((a, p) => a + Math.round(p.rmb * 100), 0)
+  expect(sum).toBe(Math.round(r.invested * 100))
+  expect(Math.round((r.invested + r.cashLeft) * 100)).toBe(Math.round(r.startAmount * 100))
+  expect(r.ledger[0].valueRmb).toBe(r.startAmount)
+  expect(r.ledger[0].date).toBe(r.startDate)
+}
+
+const run = (closes: number[], options: TierOptions = {}, amount = AMOUNT) =>
+  buyDipTiers(consecutive(closes), START, amount, options)
+const t = (pairs: [number, number][]): Tier[] => pairs.map(([fall, share]) => ({ fall, share }))
+const spent = (r: StrategyResult) => r.purchases.map((p) => [p.date, p.rmb, p.indexLevel])
+
+describe('E10 tiered dips (amount 100,000, equal tiers 5/10/15/20/30 unless stated)', () => {
+  it('E10a five tiers, equal', () => {
+    const r = run([100, 94, 96, 89, 84, 79, 69, 75])
+    expect(r.signals.map((s) => [s.signalDate, s.tier, s.outcome])).toEqual([
+      ['2022-01-04', 1, 'bought'],
+      ['2022-01-06', 2, 'bought'],
+      ['2022-01-07', 3, 'bought'],
+      ['2022-01-10', 4, 'bought'],
+      ['2022-01-11', 5, 'bought'],
+    ])
+    expect(r.purchases.map((p) => [p.rmb, p.indexLevel])).toEqual([
+      [20_000, 96],
+      [20_000, 84],
+      [20_000, 79],
+      [20_000, 69],
+      [20_000, 75],
+    ])
+    expect(r.finalValue).toBeCloseTo(94_208.615064, 6)
+    expectInvariants(r)
+  })
+  it('E10b growing shares', () => {
+    const r = run([100, 94, 96, 89, 84, 79, 69, 75], { tiers: GROWING_TIERS })
+    expect(r.purchases.map((p) => p.rmb)).toEqual([10_000, 15_000, 20_000, 25_000, 30_000])
+    expect(r.finalValue).toBeCloseTo(97_366.611958, 6)
+    expectInvariants(r)
+  })
+  it('E10c three tiers in one day', () => {
+    const r = run([100, 84, 90, 95])
+    expect(r.signals.map((s) => s.tier)).toEqual([1, 2, 3])
+    expect(spent(r)).toEqual([
+      ['2022-01-05', 20_000, 90],
+      ['2022-01-05', 20_000, 90],
+      ['2022-01-05', 20_000, 90],
+    ])
+    expect(r.finalValue).toBeCloseTo(103_333.333333, 6)
+    expect(r.averageCashShare).toBeCloseTo(0.696774, 6)
+    expectInvariants(r)
+  })
+  it('E10d buy again against buy once', () => {
+    const closes = [100, 95, 101, 95, 90, 100]
+    const again = run(closes, { afterNewHigh: 'again' })
+    expect(again.purchases.map((p) => p.indexLevel)).toEqual([101, 90, 100])
+    expect(again.finalValue).toBeCloseTo(102_024.20242, 5)
+    expectInvariants(again)
+    const once = run(closes, { afterNewHigh: 'once' })
+    expect(once.purchases.map((p) => p.indexLevel)).toEqual([101, 100])
+    expect(once.finalValue).toBeCloseTo(99_801.980198, 6)
+    expectInvariants(once)
+  })
+  it('E10e reached with no money left', () => {
+    const r = run([100, 95, 101, 95, 90, 95], { tiers: t([[0.05, 50], [0.1, 50]]) })
+    expect(r.purchases.map((p) => [p.rmb, p.indexLevel])).toEqual([
+      [50_000, 101],
+      [50_000, 90],
+    ])
+    expect(r.signals.map((s) => [s.signalDate, s.tier, s.outcome])).toEqual([
+      ['2022-01-04', 1, 'bought'],
+      ['2022-01-06', 1, 'bought'],
+      ['2022-01-07', 2, 'no-money'],
+    ])
+    expect(r.signals[2]).toMatchObject({ purchaseDate: null, rmb: 0 })
+    expect(r.finalValue).toBeCloseTo(99_807.480748, 6)
+    expectInvariants(r)
+  })
+  it('E10f half on the start day', () => {
+    const r = run([100, 94, 96, 110], { startPercent: 50 })
+    expect(r.purchases.map((p) => [p.date, p.rmb, p.indexLevel])).toEqual([
+      ['2022-01-03', 50_000, 100],
+      ['2022-01-05', 10_000, 96],
+    ])
+    expect(r.finalValue).toBeCloseTo(106_458.333333, 6)
+    expectInvariants(r)
+  })
+  it('E10g the rolling high', () => {
+    const days = consecutive([100, 94, 93, 92, 93.5, 88, 90, 99])
+    const tiers = t([[0.05, 30], [0.1, 70]])
+    // A 3-day window (today and the 2 before) is a setting of the code; the screen only offers 252.
+    const rolling = buyDipTiers(days, START, AMOUNT, { tiers, high: 'rolling', rollingDays: 3 })
+    expect(rolling.purchases.map((p) => [p.rmb, p.indexLevel])).toEqual([
+      [30_000, 93],
+      [30_000, 90],
+    ])
+    expect(rolling.signals.map((s) => [s.signalDate, s.tier, s.high])).toEqual([
+      ['2022-01-04', 1, 100],
+      ['2022-01-10', 1, 93.5],
+    ])
+    expect(rolling.finalValue).toBeCloseTo(104_935.483871, 6)
+    expectInvariants(rolling)
+    const fall = fallFromHigh(days, START, { high: 'rolling', rollingDays: 3 })
+    expect(fall.map((f) => f.high)).toEqual([100, 100, 100, 94, 93.5, 93.5, 93.5, 99])
+    const since = buyDipTiers(days, START, AMOUNT, { tiers })
+    expect(since.purchases.map((p) => [p.rmb, p.indexLevel])).toEqual([
+      [30_000, 93],
+      [70_000, 90],
+    ])
+    expect(since.finalValue).toBeCloseTo(108_935.483871, 6)
+    expectInvariants(since)
+  })
+  it('E10h never triggered', () => {
+    const r = run([100, 95, 90, 70, 80], { tiers: t([[0.4, 100]]) })
+    expect(r.purchases).toHaveLength(0)
+    expect(r.signals).toHaveLength(0) // 70 stays above the 40% line (60)
+    expect(r.finalValue).toBe(100_000)
+    expect(r.cashLeft).toBe(100_000)
+    expect(r.averageCashShare).toBe(1)
+    expectInvariants(r)
+  })
+  it('E10i rebound before the purchase', () => {
+    const r = run([100, 80, 99])
+    expect(r.signals.map((s) => s.tier)).toEqual([1, 2, 3, 4])
+    expect(r.purchases).toHaveLength(4)
+    expect(r.purchases.every((p) => p.indexLevel === 99 && p.rmb === 20_000)).toBe(true)
+    expect(r.finalValue).toBe(100_000)
+    expectInvariants(r)
+  })
+  it('E10j part of a share', () => {
+    const r = run([100, 95, 101, 95, 96], { tiers: t([[0.05, 60], [0.1, 40]]) })
+    expect(r.purchases.map((p) => [p.date, p.rmb, p.indexLevel])).toEqual([
+      ['2022-01-05', 60_000, 101],
+      ['2022-01-07', 40_000, 96],
+    ])
+    expect(r.signals.map((s) => s.outcome)).toEqual(['bought', 'bought-part'])
+    expect(r.finalValue).toBeCloseTo(97_029.70297, 5)
+    expectInvariants(r)
+  })
+})
+
+describe('E10k the Simple plan through the shared loop equals the original function', () => {
+  const same = (closes: number[], amount: number, options: { parts?: number; dip?: number } = {}) => {
+    const days = consecutive(closes)
+    const a = buyDips(days, START, amount, options)
+    const { signals, ...b } = buyDipsWithSignals(days, START, amount, options)
+    expect(b).toEqual(a)
+    return { a, signals }
+  }
+  it('E10k the data of E6a-E6i, every purchase, ledger row and the summary', () => {
+    same([100, 89, 90, 81, 85], AMOUNT)
+    same([100, 79, 90, 81, 85], AMOUNT)
+    same([100, 90, 85, 80, 95], AMOUNT)
+    same([100, 90, 110, 98, 97, 100], AMOUNT)
+    same([100, 95, 90], AMOUNT)
+    same([100, 0.00000005, 0.00000005], AMOUNT, { dip: 0.5 })
+    same([100, 1e-8, 1e-8], AMOUNT, { dip: 0.9999999995, parts: 1 })
+    same([100, 90, 80, 70], AMOUNT, { parts: 1 })
+  })
+  it('E10k odd amounts, purchase by purchase (amounts recorded from the code before the change)', () => {
+    const closes = [100, 90, 110, 98, 97, 100, 80, 70, 95]
+    const one = same(closes, 101.03, { parts: 4 })
+    expect(one.a.purchases.map((p) => p.rmb)).toEqual([25.25, 25.25, 25.25, 25.28])
+    const two = same(closes, 100_000.01, { parts: 3 })
+    expect(two.a.purchases.map((p) => p.rmb)).toEqual([33_333.33, 33_333.33, 33_333.35])
+  })
+  it('E10k a range of inputs: amounts, parts, dip sizes, seeded random closes', () => {
+    let seed = 12345
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return seed / 2147483648
+    }
+    let compared = 0
+    for (let run = 0; run < 40; run++) {
+      const closes = [100]
+      for (let i = 1; i < 80; i++) closes.push(Math.max(1, closes[i - 1] * (1 + (next() - 0.5) * 0.12)))
+      for (const amount of [100_000, 101.03, 100_000.01, 12_345.67, 0.07]) {
+        for (const parts of [1, 3, 4, 6, 10, 100]) {
+          for (const dip of [0.01, 0.05, 0.1, 0.25, 0.5, 0.9]) {
+            same(closes, amount, { parts, dip })
+            compared++
+          }
+        }
+      }
+    }
+    expect(compared).toBe(40 * 5 * 6 * 6)
+  })
+  it('E10k the defaults agree too', () => {
+    same([100, 90, 110, 98, 97, 100], AMOUNT)
+  })
+  it('E10k 100% on the start day equals lump sum (E3a data)', () => {
+    const closes = [100, 90, 120, 110]
+    const days = consecutive(closes)
+    const r = buyDipTiers(days, START, AMOUNT, { startPercent: 100 })
+    const { signals, ...rest } = r
+    expect(signals.every((s) => s.outcome === 'no-money' || s.outcome === 'data-ended')).toBe(true)
+    expect(rest).toEqual(lumpSum(days, START, AMOUNT))
+  })
+})
+
+describe('E10l small cases', () => {
+  it('E10l a tie with the high is not a new high', () => {
+    // Tiers 5/10; the 5% tier is used on D1. D2 ties the high (100): no reset, so D3 at 95 buys nothing.
+    const r = run([100, 95, 100, 95, 95], { tiers: t([[0.05, 50], [0.1, 50]]) })
+    expect(r.signals).toHaveLength(1)
+    expect(r.purchases).toHaveLength(1)
+    // 101 is a new high: the same path resets the tiers.
+    const reset = run([100, 95, 101, 95, 95], { tiers: t([[0.05, 50], [0.1, 50]]) })
+    expect(reset.signals).toHaveLength(2)
+    expect(fallFromHigh(consecutive([100, 100]), START)[1].fall).toBe(0)
+  })
+  it('E10l a peak leaving the 252-day window lowers the high without making tiers available', () => {
+    const dates = weekdays('2022-01-03', '2023-12-29')
+    const closes = dates.map((_, i) => (i === 0 ? 100 : i === 259 ? 89 : 94))
+    const days = fromLevels(dates, closes)
+    const tiers = t([[0.05, 50], [0.1, 50]])
+    const fall = fallFromHigh(days, START, { high: 'rolling' })
+    expect(fall[251].high).toBe(100) // D0 is still inside the window
+    expect(fall[252].high).toBe(94) // D0 has left it
+    expect(fall[252].fall).toBe(0)
+    const rolling = buyDipTiers(days, START, AMOUNT, { tiers, high: 'rolling' })
+    expect(rolling.signals.map((s) => s.signalDate)).toEqual([dates[1]]) // 89 <= 94 x 0.95, but that tier is used
+    const since = buyDipTiers(days, START, AMOUNT, { tiers })
+    expect(since.signals.map((s) => [s.signalDate, s.tier])).toEqual([[dates[1], 1], [dates[259], 2]])
+  })
+  it('E10l a close just inside and just outside the tolerance', () => {
+    const tiers = t([[0.05, 100]])
+    expect(run([100, 95 * (1 + 5e-10), 100], { tiers }).signals).toHaveLength(1)
+    expect(run([100, 95 * (1 + 2e-9), 100], { tiers }).signals).toHaveLength(0)
+  })
+  it('E10l a signal on the last day, with money left and without: data ended, nothing bought', () => {
+    const withMoney = run([100, 95, 90], { tiers: t([[0.05, 50], [0.1, 50]]) })
+    expect(withMoney.signals.map((s) => s.outcome)).toEqual(['bought', 'data-ended'])
+    expect(withMoney.purchases).toHaveLength(1)
+    expect(withMoney.signals[1]).toMatchObject({ purchaseDate: null, rmb: 0 })
+    const without = run([100, 95, 101, 95, 90], { tiers: t([[0.05, 50], [0.1, 50]]) })
+    expect(without.signals.map((s) => s.outcome)).toEqual(['bought', 'bought', 'data-ended'])
+    expect(without.purchases).toHaveLength(2)
+    expect(without.cashLeft).toBe(0)
+    expectInvariants(withMoney)
+    expectInvariants(without)
+  })
+  it('E10l dip money of 0 is allowed; 0.50 RMB is a message', () => {
+    const none = run([100, 90, 80], { startPercent: 100 })
+    expect(none.signals.map((s) => s.outcome)).toEqual(['no-money', 'no-money', 'data-ended', 'data-ended'])
+    expect(none.purchases).toHaveLength(1)
+    expect(run([100, 90], { startPercent: 100 }, 0.5).purchases).toHaveLength(1)
+    expectCode(() => run([100, 90], {}, 0.5), 'invalid-input')
+    expectCode(() => run([100, 90], { startPercent: 50 }, 1), 'invalid-input') // 0.50 RMB of dip money
+    expect(run([100, 90, 100], {}, 1).purchases.map((p) => p.rmb)).toEqual([0.2, 0.2]) // exactly 1 RMB: 100 parts of 1 cent
+  })
+  it('E10l the start percent rounds down to a cent', () => {
+    const r = run([100, 100], { startPercent: 33 }, 100.01)
+    expect(r.purchases[0].rmb).toBe(33.0) // 10001 x 33 / 100 = 3300.33 cents -> 3300
+  })
+  it('E10l the fall series: 0 at the start and on new-high days, else the fall below the earlier high', () => {
+    const f = fallFromHigh(consecutive([100, 90, 110, 99]), START)
+    expect(f.map((x) => x.fall)).toEqual([0, 0.1, 0, 0.1])
+    expect(f.map((x) => x.high)).toEqual([100, 100, 110, 110])
+  })
+})
+
+describe('E10m errors, never a number', () => {
+  const bad = (options: TierOptions) => expectCode(() => run([100, 90], options), 'invalid-input')
+  it('E10m no tiers', () => bad({ tiers: [] }))
+  it('E10m more than 8 tiers', () =>
+    bad({ tiers: Array.from({ length: 9 }, (_, i) => ({ fall: 0.05 * (i + 1), share: i === 0 ? 12 : 11 })) }))
+  it('E10m a fall of 0', () => bad({ tiers: t([[0, 50], [0.1, 50]]) }))
+  it('E10m a fall of 100% or more', () => {
+    bad({ tiers: t([[0.1, 50], [1, 50]]) })
+    bad({ tiers: t([[0.1, 50], [1.2, 50]]) })
+  })
+  it('E10m falls not increasing', () => {
+    bad({ tiers: t([[0.1, 50], [0.1, 50]]) })
+    bad({ tiers: t([[0.2, 50], [0.1, 50]]) })
+  })
+  it('E10m a share that is not a whole number of 1 or more', () => {
+    bad({ tiers: t([[0.05, 0], [0.1, 100]]) })
+    bad({ tiers: t([[0.05, 50.5], [0.1, 49.5]]) })
+    bad({ tiers: t([[0.05, -10], [0.1, 110]]) })
+  })
+  it('E10m shares not adding to 100', () => {
+    bad({ tiers: t([[0.05, 50], [0.1, 40]]) })
+    bad({ tiers: t([[0.05, 60], [0.1, 50]]) })
+  })
+  it('E10m start-day percent not a whole number from 0 to 100', () => {
+    bad({ startPercent: -1 })
+    bad({ startPercent: 101 })
+    bad({ startPercent: 12.5 })
+    bad({ startPercent: Number.NaN })
+  })
+  it('E10m other settings and amount', () => {
+    bad({ afterNewHigh: 'sometimes' as never })
+    bad({ high: 'forever' as never })
+    bad({ high: 'rolling', rollingDays: 0 })
+    expectCode(() => run([100, 90], {}, 0), 'invalid-input')
+    expectCode(() => buyDipTiers(consecutive([100, 90]), '2023-05-01', AMOUNT), 'start-outside-data')
+  })
+})
+
+describe('E10 invariants and average cash share', () => {
+  it('E7 holdings + cash = result; purchases add up; first row = start amount (three tier plans)', () => {
+    const closes = [100, 94, 96, 89, 101, 84, 79, 69, 75, 120, 90]
+    for (const o of [
+      {},
+      { tiers: GROWING_TIERS, afterNewHigh: 'once' as const },
+      { startPercent: 40, high: 'rolling' as const, rollingDays: 4 },
+    ]) {
+      const r = run(closes, o)
+      expectInvariants(r)
+      expect(r.averageCashShare).toBeGreaterThanOrEqual(0)
+      expect(r.averageCashShare).toBeLessThanOrEqual(1)
+    }
+  })
+  it('E10 average cash share: lump sum 0, never-bought 1, and every strategy has one', () => {
+    const days = consecutive([100, 90, 110])
+    expect(lumpSum(days, START, AMOUNT).averageCashShare).toBe(0)
+    expect(dollarCostAveraging(days, START, AMOUNT, { windowMonths: 1 }).averageCashShare).toBe(0)
+    expect(buyDips(days, START, AMOUNT).averageCashShare).toBeGreaterThan(0)
+    expect(EQUAL_TIERS.reduce((a, x) => a + x.share, 0)).toBe(100)
+  })
+})
