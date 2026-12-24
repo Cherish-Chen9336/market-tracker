@@ -1,0 +1,38 @@
+:root { --gain: #1a9d4a; --loss: #d12a37; color-scheme: light; font-family: system-ui, sans-serif; }
+body { margin: 0; background: #f4f5f7; color: #1b1f27; }
+.app { max-width: 1500px; margin: 0 auto; padding: 8px 12px 40px; }
+h1 { font-size: 1.4rem; margin: 8px 0; }
+h2 { font-size: 1.2rem; margin: 12px 0 4px; }
+h3 { font-size: 1.05rem; margin: 10px 0 6px; }
+nav, .periods, .sectors, .sorts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+button { font: inherit; padding: 6px 10px; min-height: 36px; border: 1px solid #98a0ad; border-radius: 6px; background: #fff; cursor: pointer; }
+button[aria-pressed='true'], button[aria-current='page'] { background: #1b3a6b; color: #fff; border-color: #1b3a6b; }
+button:focus-visible, input:focus-visible { outline: 3px solid #f5a623; outline-offset: 2px; }
+.sample-banner { background: #b00020; color: #fff; font-weight: bold; padding: 10px; text-align: center; font-size: 1.1rem; margin: 6px 0; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; font-size: 0.85rem; }
+.legend-bar { display: inline-block; width: 220px; height: 14px; border: 1px solid #444; }
+.legend-scale { color: #444; }
+.swatch { display: inline-block; width: 14px; height: 14px; vertical-align: middle; border: 1px solid #444; }
+.treemap { width: 100%; background: #111418; }
+.hint, .explain { font-size: 0.9rem; color: #333; }
+.emphasis { font-weight: bold; background: #fff3cd; padding: 6px; }
+.details { background: #fff; border: 1px solid #ccd0d7; border-radius: 6px; padding: 4px 12px; min-height: 80px; }
+.details table, .list table { border-collapse: collapse; width: 100%; }
+.details td, .details th, .list td, .list th { padding: 4px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+.list th[scope='row'], .list td:nth-child(2), .list thead th:first-child, .list thead th:nth-child(2) { text-align: left; }
+.list th[scope='row'] button { border: none; background: none; text-align: left; min-height: 32px; padding: 2px 4px; font-weight: bold; }
+.list tbody tr { border-bottom: 1px solid #dde0e5; }
+.name { font-weight: normal; }
+.search { margin: 12px 0; }
+.search input { display: block; width: 100%; max-width: 420px; padding: 8px; font: inherit; box-sizing: border-box; }
+.search ul { list-style: none; margin: 6px 0; padding: 0; max-width: 560px; }
+.search li button { width: 100%; text-align: left; margin: 2px 0; }
+@media (max-width: 700px) {
+  .list td:nth-child(2), .list thead th:nth-child(2), .name { display: none; }
+  .legend-bar { width: 140px; }
+}
+.treemap-wrap { position: relative; width: 100%; }
+.treemap-wrap .treemap { position: absolute; inset: 0; }
+.treemap-labels { position: absolute; inset: 0; pointer-events: none; }
+.sector-name { fill: #e8eaee; font-size: 11px; font-weight: bold; }
+.box-label { fill: #fff; font-weight: bold; stroke: rgba(0, 0, 0, 0.55); stroke-width: 2px; paint-order: stroke; dominant-baseline: central; }

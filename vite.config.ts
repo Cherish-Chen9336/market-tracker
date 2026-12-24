@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
-import { renameSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 
@@ -14,8 +14,16 @@ const renameOutput = (): Plugin => ({
   },
 })
 
+// The page carries its data: the real snapshot if data/snapshot.json exists, otherwise an invented
+// sample that the page marks as "SAMPLE DATA". Real data is never committed (data/ is ignored).
+const REAL = 'data/snapshot.json'
+const SAMPLE = 'tests/fixtures/sample-heatmap.json'
+const isSample = !existsSync(REAL)
+const snapshotText = JSON.stringify(JSON.parse(readFileSync(isSample ? SAMPLE : REAL, 'utf8'))).replace(/</g, '\\u003c')
+
 // One self-contained HTML file: dist/market-tracker.html (opens offline).
 export default defineConfig({
+  define: { __SNAPSHOT__: snapshotText, __IS_SAMPLE__: JSON.stringify(isSample) },
   plugins: [react(), viteSingleFile(), renameOutput()],
   build: {
     modulePreload: false,

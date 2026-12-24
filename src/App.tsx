@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { Snapshot } from '../scripts/types.ts'
+import { HeatmapScreen } from './heatmap/HeatmapScreen.tsx'
 
 export const NOTE =
   'Based on past data. Not investment advice. Past results do not predict future results.'
@@ -11,12 +13,17 @@ export const SCREENS = [
 
 type ScreenId = (typeof SCREENS)[number]['id']
 
-export function App() {
+export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot | null; isSample?: boolean }) {
   const [active, setActive] = useState<ScreenId>('heatmap')
   const screen = SCREENS.find((s) => s.id === active)!
   return (
     <div className="app">
       <h1>Market Tracker</h1>
+      {isSample && (
+        <p className="sample-banner" role="alert" data-testid="sample-banner">
+          SAMPLE DATA - not real figures
+        </p>
+      )}
       <nav aria-label="Screens">
         {SCREENS.map((s) => (
           <button
@@ -31,8 +38,18 @@ export function App() {
       </nav>
       <main>
         <h2>{screen.title}</h2>
-        <p data-testid="data-date">Data date: no data loaded yet</p>
-        <p>This screen is empty for now.</p>
+        <p data-testid="data-date">
+          {snapshot ? `Data date: ${snapshot.marketDay} (refreshed ${snapshot.refreshedAt})` : 'Data date: no data loaded yet'}
+        </p>
+        {active === 'heatmap' ? (
+          snapshot ? (
+            <HeatmapScreen snapshot={snapshot} />
+          ) : (
+            <p>No data loaded. Run the data refresh, then build the page again.</p>
+          )
+        ) : (
+          <p>This screen is empty for now.</p>
+        )}
         <p data-testid="note">{NOTE}</p>
       </main>
     </div>

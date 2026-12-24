@@ -1,0 +1,828 @@
+{
+ "version": 1,
+ "marketDay": "2001-01-04",
+ "refreshedAt": "2001-01-05T09:00:00.000Z",
+ "weightsAsOf": "2001-01-03",
+ "periodStarts": {
+  "1D": "2001-01-03",
+  "1W": "2000-12-28",
+  "1M": "2000-12-04",
+  "3M": "2000-10-04",
+  "6M": "2000-07-04",
+  "1Y": "2000-01-04",
+  "5Y": "1996-01-04",
+  "10Y": "1991-01-04"
+ },
+ "companies": [
+  {
+   "ticker": "SAMA",
+   "name": "Sample Company 1",
+   "sector": "Information Technology",
+   "weight": 19.27232,
+   "share": 19.36917,
+   "price": 161.01,
+   "changes": {
+    "1D": -0.036,
+    "1W": 0.05049,
+    "1M": -0.05058,
+    "3M": -0.1042,
+    "6M": 0.1101,
+    "1Y": 0.03141,
+    "5Y": -0.61448,
+    "10Y": 2.41971
+   }
+  },
+  {
+   "ticker": "SAMB",
+   "name": "Sample Company 2",
+   "sector": "Consumer Discretionary",
+   "weight": 10.89305,
+   "share": 10.94779,
+   "price": 20.78,
+   "changes": {
+    "1D": 0.00309,
+    "1W": 0.02214,
+    "1M": 0.03262,
+    "3M": 0.11403,
+    "6M": -0.12384,
+    "1Y": -0.12074,
+    "5Y": 0.74844,
+    "10Y": 1.90124
+   }
+  },
+  {
+   "ticker": "SAMC",
+   "name": "Sample Company 3",
+   "sector": "Communication Services",
+   "weight": 7.59212,
+   "share": 7.63027,
+   "price": 138.75,
+   "changes": {
+    "1D": 0.01324,
+    "1W": -0.00385,
+    "1M": 0.10138,
+    "3M": 0.11067,
+    "6M": -0.18104,
+    "1Y": 0.01253,
+    "5Y": 1.52341,
+    "10Y": 1.80961
+   }
+  },
+  {
+   "ticker": "SAMD.B",
+   "name": "Sample Company 4",
+   "sector": "Financials",
+   "weight": 5.82651,
+   "share": 5.85579,
+   "price": 69.53,
+   "changes": {
+    "1D": 0.00558,
+    "1W": 0.04944,
+    "1M": 0.098,
+    "3M": -0.04599,
+    "6M": -0.07901,
+    "1Y": 0.32368,
+    "5Y": -0.60389,
+    "10Y": -3.3353
+   }
+  },
+  {
+   "ticker": "SAME",
+   "name": "Sample Company 5",
+   "sector": "Health Care",
+   "weight": 4.72717,
+   "share": 4.75092,
+   "price": 122.13,
+   "changes": {
+    "1D": -0.00515,
+    "1W": -0.02462,
+    "1M": 0.10494,
+    "3M": 0.02065,
+    "6M": 0.11005,
+    "1Y": 0.36274,
+    "5Y": -1.58896,
+    "10Y": -2.17449
+   }
+  },
+  {
+   "ticker": "SAMF",
+   "name": "Sample Company 6",
+   "sector": "Energy",
+   "weight": 3.97683,
+   "share": 3.99681,
+   "price": 194.87,
+   "changes": {
+    "1D": 0.00063,
+    "1W": -0.00943,
+    "1M": -0.07369,
+    "3M": 0.14723,
+    "6M": -0.21366,
+    "1Y": null,
+    "5Y": null,
+    "10Y": null
+   }
+  },
+  {
+   "ticker": "SAMG",
+   "name": "Sample Company 7",
+   "sector": "Consumer Staples",
+   "weight": 3.43206,
+   "share": 3.44931,
+   "price": 132.81,
+   "changes": {
+    "1D": 0.00107,
+    "1W": -0.04013,
+    "1M": -0.02265,
+    "3M": -0.07791,
+    "6M": -0.06506,
+    "1Y": -0.07301,
+    "5Y": -0.60274,
+    "10Y": 0.30394
+   }
+  },
+  {
+   "ticker": "SAMH",
+   "name": "Sample Company 8",
+   "sector": "Industrials",
+   "weight": 3.01856,
+   "share": 3.03373,
+   "price": 147.8,
+   "changes": {
+    "1D": -0.01921,
+    "1W": 0.04878,
+    "1M": -0.01012,
+    "3M": 0.13068,
+    "6M": 0.06486,
+    "1Y": 0.12898,
+    "5Y": 0.05848,
+    "10Y": 0.04752
+   }
+  },
+  {
+   "ticker": "SAMI",
+   "name": "Sample Company 9",
+   "sector": "Materials",
+   "weight": 2.69398,
+   "share": 2.70752,
+   "price": 168.94,
+   "changes": {
+    "1D": 0,
+    "1W": -0.01239,
+    "1M": 0.04998,
+    "3M": -0.0896,
+    "6M": 0.04169,
+    "1Y": -0.14344,
+    "5Y": -0.60984,
+    "10Y": -1.04225
+   }
+  },
+  {
+   "ticker": "SAMJ",
+   "name": "Sample Company 10",
+   "sector": "Real Estate",
+   "weight": 2.43243,
+   "share": 2.44465,
+   "price": 54,
+   "changes": {
+    "1D": 0.2,
+    "1W": -0.04667,
+    "1M": 0.0766,
+    "3M": -0.15202,
+    "6M": -0.04473,
+    "1Y": -0.33257,
+    "5Y": -1.51962,
+    "10Y": 4.76357
+   }
+  },
+  {
+   "ticker": "SAMK",
+   "name": "Sample Company 11",
+   "sector": "Utilities",
+   "weight": 2.21717,
+   "share": 2.22831,
+   "price": 187.04,
+   "changes": {
+    "1D": -0.15,
+    "1W": -0.04269,
+    "1M": -0.01029,
+    "3M": 0.03345,
+    "6M": -0.17386,
+    "1Y": 0.405,
+    "5Y": 1.38444,
+    "10Y": 3.74951
+   }
+  },
+  {
+   "ticker": "SAML",
+   "name": "Sample Company 12",
+   "sector": "Information Technology",
+   "weight": 2.03691,
+   "share": 2.04715,
+   "price": 56.28,
+   "changes": {
+    "1D": 0.02936,
+    "1W": 0.03134,
+    "1M": -0.0539,
+    "3M": -0.17622,
+    "6M": -0.12082,
+    "1Y": -0.407,
+    "5Y": -1.7943,
+    "10Y": 1.12166
+   }
+  },
+  {
+   "ticker": "SAMM",
+   "name": "Sample Company 13",
+   "sector": "Consumer Discretionary",
+   "weight": 1.88376,
+   "share": 1.89323,
+   "price": 33.67,
+   "changes": {
+    "1D": 0.01736,
+    "1W": -0.00128,
+    "1M": 0.04501,
+    "3M": -0.0943,
+    "6M": 0.1834,
+    "1Y": -0.25424,
+    "5Y": -0.4538,
+    "10Y": 3.78506
+   }
+  },
+  {
+   "ticker": "SAMN",
+   "name": "Sample Company 14",
+   "sector": "Communication Services",
+   "weight": 1.75203,
+   "share": 1.76083,
+   "price": 203.75,
+   "changes": {
+    "1D": -0.00077,
+    "1W": -0.05964,
+    "1M": 0.09912,
+    "3M": 0.0493,
+    "6M": 0.20262,
+    "1Y": -0.45984,
+    "5Y": 1.44019,
+    "10Y": -2.99391
+   }
+  },
+  {
+   "ticker": "SAMO",
+   "name": "Sample Company 15",
+   "sector": "Financials",
+   "weight": 1.63752,
+   "share": 1.64575,
+   "price": 150.14,
+   "changes": {
+    "1D": 0.0047,
+    "1W": 0.02153,
+    "1M": -0.05609,
+    "3M": -0.0998,
+    "6M": -0.13971,
+    "1Y": 0.06183,
+    "5Y": -1.61156,
+    "10Y": 2.58647
+   }
+  },
+  {
+   "ticker": "SAMP",
+   "name": "Sample Company 16",
+   "sector": "Health Care",
+   "weight": 1.53706,
+   "share": 1.54478,
+   "price": 17.41,
+   "changes": {
+    "1D": 0.01541,
+    "1W": -0.00022,
+    "1M": -0.11214,
+    "3M": -0.14029,
+    "6M": 0.20113,
+    "1Y": -0.35447,
+    "5Y": 0.6763,
+    "10Y": 3.77302
+   }
+  },
+  {
+   "ticker": "SAMQ",
+   "name": "Sample Company 17",
+   "sector": "Energy",
+   "weight": 1.44821,
+   "share": 1.45549,
+   "price": 186.44,
+   "changes": {
+    "1D": 0.02759,
+    "1W": 0.04336,
+    "1M": 0.11826,
+    "3M": 0.16354,
+    "6M": 0.12714,
+    "1Y": -0.07718,
+    "5Y": -0.90643,
+    "10Y": 2.18559
+   }
+  },
+  {
+   "ticker": "SAMR",
+   "name": "Sample Company 18",
+   "sector": "Consumer Staples",
+   "weight": 1.36907,
+   "share": 1.37595,
+   "price": 77,
+   "changes": {
+    "1D": -0.00732,
+    "1W": -0.03183,
+    "1M": -0.02283,
+    "3M": 0.13931,
+    "6M": 0.02821,
+    "1Y": -0.14262,
+    "5Y": 0.43744,
+    "10Y": 2.25497
+   }
+  },
+  {
+   "ticker": "SAMS",
+   "name": "Sample Company 19",
+   "sector": "Industrials",
+   "weight": 1.29814,
+   "share": 1.30466,
+   "price": 193.66,
+   "changes": {
+    "1D": 0.01621,
+    "1W": -0.00927,
+    "1M": -0.07233,
+    "3M": -0.06778,
+    "6M": 0.23303,
+    "1Y": 0.47438,
+    "5Y": 0.47667,
+    "10Y": 3.57304
+   }
+  },
+  {
+   "ticker": "SAMT",
+   "name": "Sample Company 20",
+   "sector": "Materials",
+   "weight": 1.23419,
+   "share": 1.24039,
+   "price": 47.43,
+   "changes": {
+    "1D": -0.02163,
+    "1W": 0.01743,
+    "1M": -0.08751,
+    "3M": -0.00092,
+    "6M": 0.02754,
+    "1Y": 0.26055,
+    "5Y": 1.60476,
+    "10Y": -0.17211
+   }
+  },
+  {
+   "ticker": "SAMU",
+   "name": "Sample Company 21",
+   "sector": "Real Estate",
+   "weight": 1.17624,
+   "share": 1.18215,
+   "price": 160.18,
+   "changes": {
+    "1D": -0.00384,
+    "1W": -0.04007,
+    "1M": 0.03903,
+    "3M": 0.00782,
+    "6M": 0.02953,
+    "1Y": 0.00647,
+    "5Y": 0.92573,
+    "10Y": -1.32045
+   }
+  },
+  {
+   "ticker": "SAMV",
+   "name": "Sample Company 22",
+   "sector": "Utilities",
+   "weight": 1.1235,
+   "share": 1.12915,
+   "price": 95.83,
+   "changes": {
+    "1D": -0.03413,
+    "1W": -0.02414,
+    "1M": 0.01001,
+    "3M": -0.10701,
+    "6M": 0.10701,
+    "1Y": -0.20073,
+    "5Y": -0.95143,
+    "10Y": 1.53189
+   }
+  },
+  {
+   "ticker": "SAMW",
+   "name": "Sample Company 23",
+   "sector": "Information Technology",
+   "weight": 1.07528,
+   "share": 1.08068,
+   "price": 162.4,
+   "changes": {
+    "1D": -0.03058,
+    "1W": 0.03275,
+    "1M": 0.07749,
+    "3M": 0.14956,
+    "6M": 0.19681,
+    "1Y": 0.17367,
+    "5Y": 1.652,
+    "10Y": -4.55795
+   }
+  },
+  {
+   "ticker": "SAMX",
+   "name": "Sample Company 24",
+   "sector": "Consumer Discretionary",
+   "weight": 1.03103,
+   "share": 1.03621,
+   "price": 11.9,
+   "changes": {
+    "1D": 0.00728,
+    "1W": 0.02688,
+    "1M": 0.09557,
+    "3M": -0.16667,
+    "6M": -0.17474,
+    "1Y": -0.40294,
+    "5Y": -1.41036,
+    "10Y": -3.98548
+   }
+  },
+  {
+   "ticker": "SAMY",
+   "name": "Sample Company 25",
+   "sector": "Communication Services",
+   "weight": 0.99028,
+   "share": 0.99526,
+   "price": 208.79,
+   "changes": {
+    "1D": 0.00756,
+    "1W": 0.05349,
+    "1M": -0.07392,
+    "3M": -0.13189,
+    "6M": -0.14294,
+    "1Y": 0.16792,
+    "5Y": -0.92427,
+    "10Y": -0.41897
+   }
+  },
+  {
+   "ticker": "SAMZ",
+   "name": "Sample Company 26",
+   "sector": "Financials",
+   "weight": 0.95262,
+   "share": 0.95741,
+   "price": 204.87,
+   "changes": {
+    "1D": -0.00557,
+    "1W": 0.02085,
+    "1M": 0.06584,
+    "3M": -0.03712,
+    "6M": -0.04011,
+    "1Y": -0.42127,
+    "5Y": -0.97153,
+    "10Y": 2.95333
+   }
+  },
+  {
+   "ticker": "SAMAA",
+   "name": "Sample Company 27",
+   "sector": "Health Care",
+   "weight": 0.91773,
+   "share": 0.92234,
+   "price": 64.54,
+   "changes": {
+    "1D": -0.02502,
+    "1W": 0.05106,
+    "1M": 0.00209,
+    "3M": -0.13602,
+    "6M": -0.13914,
+    "1Y": 0.09851,
+    "5Y": -1.1861,
+    "10Y": -4.05044
+   }
+  },
+  {
+   "ticker": "SAMBB",
+   "name": "Sample Company 28",
+   "sector": "Energy",
+   "weight": 0.8853,
+   "share": 0.88975,
+   "price": 11.23,
+   "changes": {
+    "1D": 0.01055,
+    "1W": 0.00673,
+    "1M": -0.00465,
+    "3M": 0.17777,
+    "6M": -0.20389,
+    "1Y": -0.08312,
+    "5Y": -0.66797,
+    "10Y": -4.76001
+   }
+  },
+  {
+   "ticker": "SAMCC",
+   "name": "Sample Company 29",
+   "sector": "Consumer Staples",
+   "weight": 0.85509,
+   "share": 0.85939,
+   "price": 202.49,
+   "changes": {
+    "1D": -0.00623,
+    "1W": -0.04904,
+    "1M": -0.06378,
+    "3M": 0.15266,
+    "6M": 0.13318,
+    "1Y": 0.25338,
+    "5Y": -0.2274,
+    "10Y": 3.40742
+   }
+  },
+  {
+   "ticker": "SAMDD",
+   "name": "Sample Company 30",
+   "sector": "Industrials",
+   "weight": 0.82687,
+   "share": 0.83103,
+   "price": 154.35,
+   "changes": {
+    "1D": 0.02167,
+    "1W": 0.01942,
+    "1M": 0.01732,
+    "3M": -0.05471,
+    "6M": -0.04464,
+    "1Y": -0.00291,
+    "5Y": -0.01862,
+    "10Y": 0.64729
+   }
+  },
+  {
+   "ticker": "SAMEE",
+   "name": "Sample Company 31",
+   "sector": "Materials",
+   "weight": 0.80045,
+   "share": 0.80447,
+   "price": 201.44,
+   "changes": {
+    "1D": 0.01189,
+    "1W": 0.01594,
+    "1M": 0.05495,
+    "3M": 0.13842,
+    "6M": 0.16569,
+    "1Y": 0.46872,
+    "5Y": -0.22298,
+    "10Y": -0.12426
+   }
+  },
+  {
+   "ticker": "SAMFF",
+   "name": "Sample Company 32",
+   "sector": "Real Estate",
+   "weight": 0.77567,
+   "share": 0.77957,
+   "price": 167.4,
+   "changes": {
+    "1D": 0.03421,
+    "1W": -0.01707,
+    "1M": -0.10099,
+    "3M": -0.0566,
+    "6M": 0.18367,
+    "1Y": 0.20004,
+    "5Y": 0.8571,
+    "10Y": 4.36977
+   }
+  },
+  {
+   "ticker": "SAMGG",
+   "name": "Sample Company 33",
+   "sector": "Utilities",
+   "weight": 0.75237,
+   "share": 0.75615,
+   "price": 117.17,
+   "changes": {
+    "1D": -0.02109,
+    "1W": -0.03142,
+    "1M": 0.07164,
+    "3M": -0.14252,
+    "6M": 0.19947,
+    "1Y": 0.28817,
+    "5Y": 0.4867,
+    "10Y": 2.03003
+   }
+  },
+  {
+   "ticker": "SAMHH",
+   "name": "Sample Company 34",
+   "sector": "Information Technology",
+   "weight": 0.73044,
+   "share": 0.73411,
+   "price": 47.5,
+   "changes": {
+    "1D": -0.0041,
+    "1W": 0.04465,
+    "1M": 0.01521,
+    "3M": 0.13453,
+    "6M": -0.11012,
+    "1Y": 0.17918,
+    "5Y": -0.23757,
+    "10Y": -1.00719
+   }
+  },
+  {
+   "ticker": "SAMII",
+   "name": "Sample Company 35",
+   "sector": "Consumer Discretionary",
+   "weight": 0.70975,
+   "share": 0.71332,
+   "price": 71.53,
+   "changes": {
+    "1D": 0.00641,
+    "1W": -0.03223,
+    "1M": 0.09572,
+    "3M": 0.11594,
+    "6M": -0.07776,
+    "1Y": 0.17555,
+    "5Y": 1.35857,
+    "10Y": -3.68715
+   }
+  },
+  {
+   "ticker": "SAMJJ",
+   "name": "Sample Company 36",
+   "sector": "Communication Services",
+   "weight": 0.69019,
+   "share": 0.69366,
+   "price": 52.41,
+   "changes": {
+    "1D": 0.03031,
+    "1W": -0.05984,
+    "1M": -0.08836,
+    "3M": -0.03698,
+    "6M": -0.22964,
+    "1Y": 0.18515,
+    "5Y": 1.43226,
+    "10Y": -3.13943
+   }
+  },
+  {
+   "ticker": "SAMKK",
+   "name": "Sample Company 37",
+   "sector": "Financials",
+   "weight": 0.67169,
+   "share": 0.67507,
+   "price": 160.22,
+   "changes": {
+    "1D": 0.03221,
+    "1W": 0.02398,
+    "1M": -0.07796,
+    "3M": -0.13794,
+    "6M": 0.06076,
+    "1Y": -0.4647,
+    "5Y": 1.12284,
+    "10Y": 0.87921
+   }
+  },
+  {
+   "ticker": "SAMLL",
+   "name": "Sample Company 38",
+   "sector": "Health Care",
+   "weight": 0.65415,
+   "share": 0.65744,
+   "price": 156.73,
+   "changes": {
+    "1D": -0.02678,
+    "1W": -0.02025,
+    "1M": 0.05156,
+    "3M": 0.16382,
+    "6M": 0.02296,
+    "1Y": 0.08467,
+    "5Y": 0.99884,
+    "10Y": 1.94389
+   }
+  },
+  {
+   "ticker": "SAMMM",
+   "name": "Sample Company 39",
+   "sector": "Energy",
+   "weight": 0.63751,
+   "share": 0.64071,
+   "price": 134,
+   "changes": {
+    "1D": 0.00702,
+    "1W": -0.04797,
+    "1M": -0.10911,
+    "3M": 0.04078,
+    "6M": -0.13206,
+    "1Y": 0.0779,
+    "5Y": -0.89669,
+    "10Y": -2.65882
+   }
+  },
+  {
+   "ticker": "SAMNN",
+   "name": "Sample Company 40",
+   "sector": "Consumer Staples",
+   "weight": 0.62169,
+   "share": 0.62481,
+   "price": 141.93,
+   "changes": {
+    "1D": 0.00932,
+    "1W": 0.03754,
+    "1M": -0.06253,
+    "3M": 0.14599,
+    "6M": -0.21468,
+    "1Y": 0.18306,
+    "5Y": -0.3358,
+    "10Y": 2.80292
+   }
+  },
+  {
+   "ticker": "SAMOO",
+   "name": "Sample Company 41",
+   "sector": "Industrials",
+   "weight": 0.60663,
+   "share": 0.60968,
+   "price": 155.43,
+   "changes": {
+    "1D": 0.02194,
+    "1W": -0.04744,
+    "1M": 0.10067,
+    "3M": 0.00031,
+    "6M": 0.15502,
+    "1Y": -0.07206,
+    "5Y": 1.31866,
+    "10Y": 2.78982
+   }
+  },
+  {
+   "ticker": "SAMPP",
+   "name": "Sample Company 42",
+   "sector": "Materials",
+   "weight": 0.59229,
+   "share": 0.59527,
+   "price": 21.29,
+   "changes": {
+    "1D": 0.02936,
+    "1W": 0.04298,
+    "1M": -0.07434,
+    "3M": 0.0791,
+    "6M": -0.1658,
+    "1Y": -0.35977,
+    "5Y": 1.61514,
+    "10Y": 4.36593
+   }
+  },
+  {
+   "ticker": "SAMQQ",
+   "name": "Sample Company 43",
+   "sector": "Real Estate",
+   "weight": 0.57861,
+   "share": 0.58152,
+   "price": 103.97,
+   "changes": {
+    "1D": -0.03046,
+    "1W": -0.02856,
+    "1M": 0.10578,
+    "3M": 0.13311,
+    "6M": 0.21916,
+    "1Y": -0.21404,
+    "5Y": -1.08629,
+    "10Y": -4.51414
+   }
+  },
+  {
+   "ticker": "SAMRR",
+   "name": "Sample Company 44",
+   "sector": "Utilities",
+   "weight": 0.56555,
+   "share": 0.56839,
+   "price": 135.87,
+   "changes": {
+    "1D": 0.00428,
+    "1W": -0.04301,
+    "1M": -0.04245,
+    "3M": -0.00686,
+    "6M": -0.13116,
+    "1Y": -0.42722,
+    "5Y": -1.64019,
+    "10Y": -3.9023
+   }
+  }
+ ],
+ "index": [
+  {
+   "date": "2001-01-03",
+   "level": 100,
+   "priceLevel": 100
+  },
+  {
+   "date": "2001-01-04",
+   "level": 101,
+   "priceLevel": 101
+  }
+ ],
+ "fx": [
+  {
+   "date": "2001-01-03",
+   "rate": 7
+  }
+ ]
+}
