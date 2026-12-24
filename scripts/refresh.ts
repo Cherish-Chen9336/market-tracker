@@ -1,0 +1,108 @@
+import path from 'node:path'
+import { assemble, formatReport, expectedMarketDay, isCompanyHolding, lastCompleteDay, type Downloads } from './assemble.ts'
+import { NotFoundError, PoliteClient, RefusedError } from './lib/http.ts'
+import { addDays, FX_LEAD_DAYS, historyStart } from './periods.ts'
+import { removeLeftovers, readSnapshot, realFiles, saveReport, stageSnapshot, type FileOps } from './snapshot-io.ts'
+import { fetchCompanies } from './sources/companies.ts'
+import { fetchRates } from './sources/fx.ts'
+import { fetchPrices, INDEX_PRICE_SYMBOL, INDEX_TOTAL_RETURN_SYMBOL, yahooSymbol, type PriceSeries } from './sources/prices.ts'
+import { fetchHoldings } from './sources/weights.ts'
+import type { Report } from './types.ts'
+
+export interface RefreshOptions {
+  client: PoliteClient
+  now?: Date
+  dataDir: string
+  force?: boolean
+  files?: FileOps
+  log?: (line: string) => void
+}
+
+export interface RefreshResult {
+  outcome: 'saved' | 'rejected' | 'stopped' | 'skipped'
+  text: string
+  report: Report | null
+}
+
+/** Download everything, check it, and save a snapshot only if every gate passes. */
+export async function runRefresh(options: RefreshOptions): Promise<RefreshResult> {
+  const { client, dataDir } = options
+  const files = options.files ?? realFiles
+  const log = options.log ?? (() => {})
+  const now = options.now ?? new Date()
+
+  await removeLeftovers(files, dataDir)
+
+  // At most one refresh per trading day, unless forced.
+  const existing = await readSnapshot(files, dataDir)
+  if (existing && !options.force && existing.marketDay >= expectedMarketDay(now)) {
+    const text = `SKIPPED: the snapshot (market day ${existing.marketDay}, refreshed ${existing.refreshedAt}) is already up to date. Use --force to refresh anyway.`
+    return { outcome: 'skipped', text, report: null }
+  }
+
+  try {
+    const from = historyStart(lastCompleteDay(now))
+    log('Company list and sectors...')
+    const list = await fetchCompanies(client)
+    log('SPY weights...')
+    const holdings = await fetchHoldings(client)
+    log('USD/RMB exchange rates...')
+    const fx = await fetchRates(client, addDays(from, -FX_LEAD_DAYS), lastCompleteDay(now))
+    log('S&P 500 index (price, then dividends reinvested)...')
+    const indexPrice = await fetchPrices(client, INDEX_PRICE_SYMBOL, from, now)
+    const indexTotalReturn = await fetchPrices(client, INDEX_TOTAL_RETURN_SYMBOL, from, now)
+
+    const listed = new Set(list.map((c) => c.ticker))
+    const tickers = holdings.holdings.filter((h) => isCompanyHolding(h, listed)).map((h) => h.ticker)
+    const companyPrices = new Map<string, PriceSeries | null>()
+    const noteFailures: string[] = []
+    let n = 0
+    for (const ticker of tickers) {
+      if (companyPrices.has(ticker)) continue
+      n++
+      if (n % 25 === 0 || n === 1) log(`Prices ${n} of ${tickers.length} (${ticker})...`)
+      try {
+        companyPrices.set(ticker, await fetchPrices(client, yahooSymbol(ticker), from, now))
+      } catch (error) {
+        if (error instanceof NotFoundError) companyPrices.set(ticker, null)
+        else if (error instanceof RefusedError) {
+          if (client.stopped) throw error
+          companyPrices.set(ticker, null)
+          noteFailures.push(`${ticker}: ${error.message}`)
+        } else {
+          companyPrices.set(ticker, null)
+          noteFailures.push(`${ticker}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+    }
+    for (const f of noteFailures) log(`  note: ${f}`)
+
+    const downloads: Downloads = { now, list, holdings, indexPrice, indexTotalReturn, fx, companyPrices, requestsMade: client.requests }
+    const { snapshot, report } = assemble(downloads)
+    if (noteFailures.length > 0) report.warnings.push(`Prices could not be downloaded for: ${noteFailures.join('; ')}`)
+    const text = formatReport(report)
+    if (snapshot) {
+      // Publishing the snapshot is the last step: stage it, save the report, then one rename.
+      // If anything before the rename fails, the previous snapshot is still the live one.
+      const staged = await stageSnapshot(files, dataDir, snapshot)
+      try {
+        await saveReport(files, dataDir, text)
+        await staged.commit()
+      } catch (error) {
+        await staged.discard()
+        throw error
+      }
+      return { outcome: 'saved', text, report }
+    }
+    await saveReport(files, dataDir, text)
+    return { outcome: 'rejected', text, report }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    const stopped = error instanceof RefusedError
+    const text = `${stopped ? 'STOPPED' : 'FAILED'}: ${reason}\nThe previous snapshot (if any) is kept untouched. Requests made: ${client.requests}.`
+    await saveReport(files, dataDir, text).catch(() => undefined)
+    return { outcome: 'stopped', text, report: null }
+  }
+}
+
+export const DEFAULT_DATA_DIR = path.resolve(import.meta.dirname, '..', 'data')

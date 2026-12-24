@@ -1,0 +1,40 @@
+import { useState } from 'react'
+
+export const NOTE =
+  'Based on past data. Not investment advice. Past results do not predict future results.'
+
+export const SCREENS = [
+  { id: 'heatmap', label: 'Heatmap', title: 'S&P 500 heatmap' },
+  { id: 'simulator', label: 'Strategy simulator', title: 'Strategy simulator' },
+  { id: 'calculator', label: 'Compound interest', title: 'Compound interest calculator' },
+] as const
+
+type ScreenId = (typeof SCREENS)[number]['id']
+
+export function App() {
+  const [active, setActive] = useState<ScreenId>('heatmap')
+  const screen = SCREENS.find((s) => s.id === active)!
+  return (
+    <div className="app">
+      <h1>Market Tracker</h1>
+      <nav aria-label="Screens">
+        {SCREENS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-current={s.id === active ? 'page' : undefined}
+            onClick={() => setActive(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
+      <main>
+        <h2>{screen.title}</h2>
+        <p data-testid="data-date">Data date: no data loaded yet</p>
+        <p>This screen is empty for now.</p>
+        <p data-testid="note">{NOTE}</p>
+      </main>
+    </div>
+  )
+}
