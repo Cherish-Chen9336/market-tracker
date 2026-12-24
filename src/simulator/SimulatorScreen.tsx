@@ -1,21 +1,33 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Snapshot } from '../../scripts/types.ts'
+import type { AfterNewHigh, HighKind } from '../calc/index.ts'
 import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, formatUsd } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
+import { Segmented } from '../ui/Segmented.tsx'
 import { SimulatorChart } from './SimulatorChart.tsx'
+import { CashChart, FallsChart } from './TierCharts.tsx'
 import { LINE_COLOURS, LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
 import {
   DEFAULTS,
   INDEX_MODES,
+  OUTCOME_TEXT,
   STRATEGIES,
+  TIER_PRESETS,
+  canAddTier,
   defaultStartDate,
+  newTierRow,
+  pctText,
+  planLine,
   runSimulation,
   sentence,
+  shareTotal,
   type DcaWindow,
+  type DipPlan,
   type IndexMode,
+  type TierRow,
   type SimInputs,
   type SimOutput,
 } from './model.ts'
@@ -28,6 +40,7 @@ export const LIMITS = [
   "China's yearly foreign-exchange quota is not modelled.",
   'This is a hypothetical investment in the index itself, not in a particular fund.',
   'It shows what happened in the past period above. The past does not predict the future.',
+  'The dip plans are tested only on the period of data in this page. A short history contains few large falls, so it says little about how such a plan behaves in general.',
 ]
 
 /** The complete list of limits on one line, kept in sight directly under the results. The full sentences are in the "Limits" disclosure. */
@@ -43,6 +56,8 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   const last = snapshot.index[snapshot.index.length - 1]?.date
   const result = useMemo(() => runSimulation(snapshot, input), [snapshot, input])
   const compact = useCompact()
+  const plan = input.dipPlan ?? 'simple'
+  const line = planLine(input)
 
   if (!first || !last) {
     return (
@@ -89,23 +104,63 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
               </select>
             </label>
           </fieldset>
-          <fieldset>
+          <fieldset className="dips">
             <legend>Buying dips</legend>
-            <label>
-              Dip size (%)
-              <input type="text" inputMode="decimal" value={input.dipPercent} onChange={(e) => set('dipPercent', e.target.value)} />
-            </label>
-            <label>
-              Number of parts
-              <input type="text" inputMode="numeric" value={input.parts} onChange={(e) => set('parts', e.target.value)} />
-            </label>
+            <Segmented<DipPlan>
+              label="Dip plan"
+              options={[
+                { value: 'tiers', label: 'Tiers' },
+                { value: 'simple', label: 'Simple' },
+              ]}
+              value={plan}
+              onChange={(v) => set('dipPlan', v)}
+            />
+            {plan === 'simple' ? (
+              <>
+                <label>
+                  Dip size (%)
+                  <input type="text" inputMode="decimal" value={input.dipPercent} onChange={(e) => set('dipPercent', e.target.value)} />
+                </label>
+                <label>
+                  Number of parts
+                  <input type="text" inputMode="numeric" value={input.parts} onChange={(e) => set('parts', e.target.value)} />
+                </label>
+              </>
+            ) : (
+              <>
+                <TierEditor rows={input.tiers ?? []} onChange={(rows) => set('tiers', rows)} />
+                <label>
+                  Bought on the start day (%)
+                  <input type="text" inputMode="numeric" value={input.startPercent ?? ''} onChange={(e) => set('startPercent', e.target.value)} />
+                </label>
+                <label>
+                  After a new high
+                  <select value={input.afterNewHigh ?? 'again'} onChange={(e) => set('afterNewHigh', e.target.value as AfterNewHigh)}>
+                    <option value="again">Buy again</option>
+                    <option value="once">Buy once</option>
+                  </select>
+                </label>
+                <label>
+                  The high
+                  <select value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
+                    <option value="start">Highest close since the start</option>
+                    <option value="rolling">Highest close, last 252 trading days</option>
+                  </select>
+                </label>
+              </>
+            )}
+            {line && (
+              <p className="plan-line" data-testid="plan-line">
+                {line}
+              </p>
+            )}
           </fieldset>
         </form>
       </SettingsPanel>
 
       <div className="results-col">
         {result.ok ? (
-          <Results output={result.output} compact={compact} first={first} last={last} />
+          <Results output={result.output} compact={compact} first={first} last={last} planText={line} />
         ) : (
           <>
             <p className="problem" role="alert" data-testid="sim-message">
@@ -114,7 +169,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
             <LimitsLine />
             <div className="stack">
               <LimitsDisclosure />
-              <HowItWorks first={first} last={last} />
+              <HowItWorks first={first} last={last} plan={plan} />
             </div>
           </>
         )}
@@ -147,8 +202,8 @@ function LimitsLine() {
   )
 }
 
-/** The long explanations, moved here from the top of the screen word for word. */
-function HowItWorks({ first, last }: { first: string; last: string }) {
+/** The long explanations, moved here from the top of the screen word for word. The sentence about buying dips follows the chosen plan. */
+function HowItWorks({ first, last, plan }: { first: string; last: string; plan: DipPlan }) {
   return (
     <Disclosure summary="Learn more: how it works" className="how">
       <p className="explain">
@@ -157,11 +212,55 @@ function HowItWorks({ first, last }: { first: string; last: string }) {
       </p>
       <p className="hint" data-testid="sim-range">
         The data runs from {first} to {last}. The start date is moved to the first trading day on or after it. A dip is measured on the
-        price-only index, whichever index you pick. Buying dips: one part is bought when the index closes a dip size below its highest close
-        since the start, the next part at twice that fall, and so on; each purchase is made at the next trading day's close.
+        price-only index, whichever index you pick.{' '}
+        {plan === 'simple'
+          ? "Buying dips: one part is bought when the index closes a dip size below its highest close since the start, the next part at twice that fall, and so on; each purchase is made at the next trading day's close."
+          : "Buying dips, Tiers plan: the share bought on the start day is bought at that day's close. The rest, the dip money, is cut into 100 equal parts, and each tier owns as many parts as its share. When the index closes at or below a tier's fall from its high, that tier is reached and buys its parts at the next trading day's close. A close above every earlier close in the window is a new high: with \"Buy again\" every tier can then buy again from the money that is left, with \"Buy once\" each tier buys at most once. The high is the highest close since the start, or the highest close of the last 252 trading days. A signal on the last day buys nothing, and a tier reached when no money is left buys nothing; both are recorded under \"Tier signals\"."}
       </p>
       <p className="hint">Markers sit on a line where that account bought; hover one for the amounts. A line with more than 24 purchase dates (usually dollar-cost averaging) has no markers, so its pattern stays clear: every purchase is listed under "Purchases". The three lines start at the same amount.</p>
     </Disclosure>
+  )
+}
+
+/** The tier list: one row per tier (fall and share, both in percent), buttons to fill, add and remove, and the running total of the shares. */
+function TierEditor({ rows, onChange }: { rows: TierRow[]; onChange: (rows: TierRow[]) => void }) {
+  const total = shareTotal(rows)
+  const edit = (i: number, key: keyof TierRow, value: string) => onChange(rows.map((r, k) => (k === i ? { ...r, [key]: value } : r)))
+  return (
+    <div className="tier-editor" role="group" aria-label="Tiers">
+      <div className="tier-fill">
+        <button type="button" onClick={() => onChange(TIER_PRESETS.equal.map((r) => ({ ...r })))}>
+          Fill: Equal
+        </button>
+        <button type="button" onClick={() => onChange(TIER_PRESETS.growing.map((r) => ({ ...r })))}>
+          Fill: Growing
+        </button>
+      </div>
+      <div className="tier-row tier-head" aria-hidden="true">
+        <span />
+        <span>Fall (%)</span>
+        <span>Share (%)</span>
+        <span />
+      </div>
+      {rows.map((r, i) => (
+        <div className="tier-row" key={i} data-testid="tier-row">
+          <span className="tier-no" aria-hidden="true">
+            {i + 1}
+          </span>
+          <input type="text" inputMode="decimal" aria-label={`Tier ${i + 1} fall (%)`} value={r.fall} onChange={(e) => edit(i, 'fall', e.target.value)} />
+          <input type="text" inputMode="numeric" aria-label={`Tier ${i + 1} share (%)`} value={r.share} onChange={(e) => edit(i, 'share', e.target.value)} />
+          <button type="button" className="tier-remove" aria-label={`Remove tier ${i + 1}`} onClick={() => onChange(rows.filter((_, k) => k !== i))}>
+            ×
+          </button>
+        </div>
+      ))}
+      <p className="tier-total" role="status" data-testid="tier-total">
+        {total === null ? 'Shares: fill in every box with a number.' : total === 100 ? 'Shares add up to 100%.' : `Shares add up to ${total}%; they must add up to 100%.`}
+      </p>
+      <button type="button" className="tier-add" disabled={!canAddTier(rows)} onClick={() => onChange([...rows, newTierRow(rows)])}>
+        Add a tier
+      </button>
+    </div>
   )
 }
 
@@ -174,7 +273,7 @@ function Swatch({ index }: { index: number }) {
   )
 }
 
-function Results({ output, compact, first, last }: { output: SimOutput; compact: boolean; first: string; last: string }) {
+function Results({ output, compact, first, last, planText }: { output: SimOutput; compact: boolean; first: string; last: string; planText: string | null }) {
   const { sim, mode } = output
   const levelName = mode === 'total' ? 'dividends reinvested' : 'price only'
   const yearly = (r: (typeof sim)['lumpSum']) => (r.yearlyRate === null ? 'n/a (no time passed)' : formatPctSigned(r.yearlyRate))
@@ -188,6 +287,7 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
     { label: 'Final value in US dollars', value: (r) => formatUsd(r.finalUsd) },
     { label: 'Final value if the exchange rate had stayed at its start value', value: (r) => formatRmb(r.fixedRateFinal) },
     { label: 'Effect of exchange-rate changes', value: (r) => formatRmbSigned(r.exchangeRateEffect) },
+    { label: 'Average share of the account held as cash', value: (r) => formatPct(r.averageCashShare) },
   ]
   return (
     <div data-testid="sim-results">
@@ -197,6 +297,12 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
       <p className="result-sub" data-testid="sim-asof">
         Results run to the US market close of {formatDay(output.endDay)}, not live · {levelName}
       </p>
+      {/* On a phone the settings are folded away, so the dip plan is also told here, in one line. */}
+      {planText && (
+        <p className="plan-line plan-line-results" data-testid="plan-line-results">
+          Buying dips: {planText}
+        </p>
+      )}
 
       <div className="cards" data-testid="sim-cards">
         {STRATEGIES.map((s, i) => {
@@ -235,6 +341,18 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
 
       <h3 className="chart-title">Account value in RMB over time</h3>
       <SimulatorChart output={output} height={compact ? 300 : 380} />
+
+      <h3 className="chart-title">Falls from the high, and the tiers</h3>
+      <p className="hint chart-note">
+        Grey line: how far the price-only index closed below its high (0% at the top). Dashed lines: each tier, with its fall and its share
+        of the dip money. Filled dot: a day a tier was reached and something was bought. Hollow dot: a day a tier was reached and nothing
+        was bought. Every signal is written out under "Tier signals".
+      </p>
+      <FallsChart output={output} height={compact ? 240 : 260} narrow={compact} />
+
+      <h3 className="chart-title">Cash waiting</h3>
+      <p className="hint chart-note">The cash the buying-dips account has not yet spent. The cash after each purchase is the last column under "Purchases".</p>
+      <CashChart output={output} height={compact ? 170 : 180} narrow={compact} />
 
       <div className="stack">
         <Disclosure summary="Compare all figures">
@@ -277,9 +395,14 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
           </div>
         </Disclosure>
 
+        <Disclosure summary="Tier signals">
+          <SignalsTable output={output} />
+        </Disclosure>
+
         <Disclosure summary="Purchases">
           {STRATEGIES.map((s) => {
             const purchases = output.purchases[s.key]
+            const cashOn = new Map(sim[s.key].ledger.map((row) => [row.date, row.cashRmb]))
             return (
               <details key={s.key} open data-testid={`purchases-${s.key}`}>
                 <summary>
@@ -296,6 +419,7 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
                           <th scope="col">Spent (RMB)</th>
                           <th scope="col">Rate (RMB per US dollar)</th>
                           <th scope="col">Index level ({levelName})</th>
+                          <th scope="col">Cash left after that day's purchases (RMB)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -305,6 +429,7 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
                             <td>{formatRmb(p.rmb)}</td>
                             <td>{p.rate.toFixed(4)}</td>
                             <td>{p.indexLevel.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                            <td>{formatRmb(cashOn.get(p.date) ?? 0)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -318,8 +443,50 @@ function Results({ output, compact, first, last }: { output: SimOutput; compact:
 
         <LimitsDisclosure />
 
-        <HowItWorks first={first} last={last} />
+        <HowItWorks first={first} last={last} plan={output.dipPlan} />
       </div>
+    </div>
+  )
+}
+
+/** Every signal of the dip plan as a table: the text version of the falls chart. It scrolls inside its own box, which the keyboard can reach. */
+function SignalsTable({ output }: { output: SimOutput }) {
+  const signals = output.dips.signals
+  if (signals.length === 0) return <p data-testid="signals-none">No tier was reached in this period, so there are no signals.</p>
+  const number = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return (
+    <div className="scroll" tabIndex={0} role="region" aria-label="Tier signals table" data-testid="signals-table">
+      <table>
+        <caption className="sr-only">Every day a tier was reached, on the price-only index</caption>
+        <thead>
+          <tr>
+            <th scope="col">Signal date</th>
+            <th scope="col">Tier (fall)</th>
+            <th scope="col">The high</th>
+            <th scope="col">The close</th>
+            <th scope="col">The fall</th>
+            <th scope="col">What happened</th>
+            <th scope="col">Bought on</th>
+            <th scope="col">Spent (RMB)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {signals.map((x, i) => (
+            <tr key={`${x.signalDate}-${x.tier}-${i}`}>
+              <td>{x.signalDate}</td>
+              <td>
+                {x.tier} ({pctText(x.tierFall)})
+              </td>
+              <td>{number(x.high)}</td>
+              <td>{number(x.close)}</td>
+              <td>{(x.fall * 100).toFixed(1)}%</td>
+              <td>{OUTCOME_TEXT[x.outcome]}</td>
+              <td>{x.purchaseDate ?? 'none'}</td>
+              <td>{formatRmb(x.rmb)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

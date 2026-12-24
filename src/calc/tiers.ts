@@ -2,7 +2,8 @@ import { runAccount, type PlannedPurchase, type StrategyResult } from './account
 import type { IsoDate } from './dates.ts'
 import { CalcError } from './errors.ts'
 import { resolveStart, type Day } from './market.ts'
-import { splitCents, toCents } from './money.ts'
+import { splitCents } from './money.ts'
+import { checkAmountCents } from './strategies.ts'
 
 // Rules: docs/calculations.md, section 10 "Tiered dips".
 
@@ -192,17 +193,6 @@ function runCore(days: Day[], s: number, core: Core): TierResult {
     }
   }
   return { ...runAccount(days, s, core.cents, planned), signals }
-}
-
-function checkAmountCents(amount: number): number {
-  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
-    throw new CalcError('invalid-input', 'The amount must be a number above zero.')
-  }
-  const cents = toCents(amount)
-  if (!Number.isSafeInteger(cents) || cents < 1 || Math.abs(cents / 100 - amount) > 1e-9) {
-    throw new CalcError('invalid-input', 'The amount must be a whole number of cents (at most 2 decimals).')
-  }
-  return cents
 }
 
 /** Check the tier list; throws `invalid-input` with a plain message. */

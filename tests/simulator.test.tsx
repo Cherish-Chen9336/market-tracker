@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App, NOTE } from '../src/App.tsx'
-import { alignMarket, simulate, type StrategyResult } from '../src/calc/index.ts'
+import { alignMarket, buyDipTiers, simulate, type StrategyResult } from '../src/calc/index.ts'
 import { formatAxis, formatPct, formatPctSigned, formatRmb, formatRmbPlain, formatRmbSigned, formatUsd } from '../src/format.ts'
 import { LIMITS, LIMITS_LINE } from '../src/simulator/SimulatorScreen.tsx'
 import { simChartLabel } from '../src/simulator/SimulatorChart.tsx'
@@ -23,6 +23,8 @@ const open = (snapshot: Snapshot) => {
 }
 const chart = () => JSON.parse(screen.getByTestId('sim-chart').textContent!) as { series: { name: string; type: string; data: [string, number][] }[] }
 const chartHeight = () => Number(screen.getByTestId('sim-chart').getAttribute('data-height'))
+/** The dip plan is Tiers when the simulator opens; the tests of today's Simple rule click "Simple" first. */
+const simple = () => fireEvent.click(screen.getByRole('button', { name: 'Simple' }))
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const cell = (key: string, row: string) => screen.getByTestId(`${key}:${row}`).textContent
 
@@ -36,15 +38,18 @@ const ROWS: [string, (r: StrategyResult) => string][] = [
   ['Final value in US dollars', (r) => formatUsd(r.finalUsd)],
   ['Final value if the exchange rate had stayed at its start value', (r) => formatRmb(r.fixedRateFinal)],
   ['Effect of exchange-rate changes', (r) => formatRmbSigned(r.exchangeRateEffect)],
+  ['Average share of the account held as cash', (r) => formatPct(r.averageCashShare)],
 ]
 
 /** Opens the screen, then checks every number on it against the calculation code run directly on the same data. */
-function expectScreenEqualsEngine(snapshot: Snapshot, start: string, mode: 'total' | 'price') {
+function expectScreenEqualsEngine(snapshot: Snapshot, start: string, mode: 'total' | 'price', plan: 'tiers' | 'simple' = 'tiers') {
   const days = alignMarket(
     snapshot.index.map((r) => ({ date: r.date, level: mode === 'total' ? r.level : r.priceLevel, priceLevel: r.priceLevel })),
     snapshot.fx,
   )
   const engine = simulate(days, start, 100000)
+  // The default dip plan is Tiers (5/10/15/20/30, 20% each): that is the engine run the third line is compared with.
+  if (plan === 'tiers') engine.buyDips = buyDipTiers(days, start, 100000)
   for (const s of STRATEGIES) {
     const r = engine[s.key]
     for (const [label, fmt] of ROWS) expect(cell(s.key, label), `${s.name}: ${label}`).toBe(fmt(r))
@@ -90,6 +95,9 @@ describe('screen numbers equal the engine for three fixed scenarios', () => {
     const engine = expectScreenEqualsEngine(wobble(), '2021-01-04', 'total')
     expect(engine.buyDips.purchases.length).toBeGreaterThan(0)
     expect(engine.lumpSum.exchangeRateEffect).not.toBe(0)
+    // The Simple plan is still today's rule: its numbers equal the old engine run.
+    simple()
+    expectScreenEqualsEngine(wobble(), '2021-01-04', 'total', 'simple')
   })
 })
 
@@ -123,6 +131,7 @@ describe('changing an input updates the chart and the table', () => {
   it('every input does', () => {
     open(wobble())
     type('Start date', '2021-01-04')
+    simple()
     const snap = () => `${screen.getByTestId('sim-table').textContent}|${screen.getByTestId('sim-chart').textContent}|${screen.getByTestId('sim-sentences').textContent}`
     let before = snap()
     const changes: [RegExp | string, string][] = [
@@ -165,6 +174,7 @@ describe('bad input gives a clear message, never a number', () => {
     it(name, () => {
       open(doubled())
       type('Start date', '2022-01-03')
+      if (/Dip size|Number of parts/.test(String(label))) simple()
       type(label, value)
       expect(screen.getByTestId('sim-message').textContent).toMatch(message)
       expect(screen.queryByTestId('sim-table')).toBeNull()
@@ -257,6 +267,7 @@ describe('what the screen says besides the numbers', () => {
   it('has markers at each purchase, attached to their own line, grouped by date', () => {
     open(wobble())
     type('Start date', '2021-01-04')
+    simple()
     const c = chart() as unknown as { series: { name: string; type: string; data: [string, number][]; markPoint: { data: { coord: [string, number]; value: number; purchases: number[]; tooltip: string }[] } }[] }
     const days = wobble()
     const sim = simulate(alignMarket(days.index, days.fx), '2021-01-04', 100000)
@@ -318,6 +329,7 @@ describe('what the screen says besides the numbers', () => {
     const snap = simSnapshot({ from: '2022-01-03', to: '2022-12-30', price: { '2022-12-30': 50 }, rates: {} })
     open(snap)
     type('Start date', '2022-01-03')
+    simple()
     expect(screen.getByTestId('purchases-buyDips').textContent).toContain('No purchase was executed before the data ended.')
     expect(screen.getByTestId('purchases-buyDips').textContent).not.toContain('never fell far enough')
     expect(screen.getByTestId('sentence-buyDips').textContent).toContain('0 of 4 parts bought')
@@ -445,6 +457,7 @@ describe('R3: cards, disclosures and the settings fold', () => {
       type('Index', mode)
       const days = alignMarket(make().index.map((r) => ({ date: r.date, level: mode === 'total' ? r.level : r.priceLevel, priceLevel: r.priceLevel })), make().fx)
       const engine = simulate(days, start, 100000)
+      engine.buyDips = buyDipTiers(days, start, 100000) // the default dip plan is Tiers
       for (const s of STRATEGIES) {
         const r = engine[s.key]
         expect(card(s.key, 'final')).toBe(cell(s.key, 'Final value'))
@@ -580,7 +593,7 @@ describe('R3: cards, disclosures and the settings fold', () => {
       expect(panel.querySelector('summary')!.textContent).toContain('Edit settings')
       fireEvent.click(panel.querySelector('summary')!)
       expect(panel.open).toBe(true)
-      for (const label of ['Amount (RMB)', 'Start date', 'Index', /Spread the purchases over/, /Dip size/, /Number of parts/]) {
+      for (const label of ['Amount (RMB)', 'Start date', 'Index', /Spread the purchases over/, /Tier 1 fall/, /Bought on the start day/, /After a new high/, /The high/]) {
         const field = screen.getByLabelText(label) as HTMLElement
         expect(field.tabIndex, String(label)).toBeGreaterThanOrEqual(0)
         expect(panel.contains(field)).toBe(true)

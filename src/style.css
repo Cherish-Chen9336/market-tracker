@@ -194,3 +194,21 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 @media print {
   .note-bar { position: static; }
 }
+/* Dip plan settings: the tier editor and the one-line plan description */
+.inputs fieldset.dips .segmented { align-self: flex-start; }
+.tier-editor { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tier-fill { display: flex; flex-wrap: wrap; gap: 6px; }
+.tier-fill button, .tier-add { min-height: 36px; padding: 4px 10px; font-size: 0.9rem; }
+.tier-add { align-self: flex-start; }
+.tier-add:disabled { color: var(--muted); cursor: default; }
+.tier-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 6px; align-items: center; min-width: 0; }
+.tier-head { color: var(--muted); font-size: var(--fs-small); font-weight: 600; margin-bottom: -2px; }
+.tier-no { color: var(--muted); font-size: var(--fs-small); text-align: right; }
+.tier-remove { padding: 0; min-width: 40px; width: 40px; min-height: 40px; font-size: 1.1rem; line-height: 1; }
+.tier-total { margin: 0; font-size: var(--fs-small); color: var(--ink); }
+.plan-line { margin: 0; font-size: var(--fs-small); color: var(--muted); }
+.chart-note { margin: 2px 0 4px; color: var(--muted); font-size: var(--fs-small); }
+.plan-line-results { display: none; margin: -4px 0 10px; }
+@media (max-width: 699px) {
+  .plan-line-results { display: block; }
+}

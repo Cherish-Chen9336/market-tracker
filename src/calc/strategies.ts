@@ -4,11 +4,18 @@ import { CalcError } from './errors.ts'
 import { resolveStart, type Day } from './market.ts'
 import { splitCents, toCents } from './money.ts'
 
-function checkAmount(amount: number): number {
+/**
+ * The one amount check for every strategy: above zero, small enough that whole cents stay exact
+ * (under about 90 trillion RMB), and a whole number of cents. Returns the amount in cents.
+ */
+export function checkAmountCents(amount: number): number {
   if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
     throw new CalcError('invalid-input', 'The amount must be a number above zero.')
   }
   const cents = toCents(amount)
+  if (!Number.isSafeInteger(cents)) {
+    throw new CalcError('invalid-input', 'The amount is too large: use less than about 90,000,000,000,000 RMB.')
+  }
   if (cents < 1 || Math.abs(cents / 100 - amount) > 1e-9) {
     throw new CalcError('invalid-input', 'The amount must be a whole number of cents (at most 2 decimals).')
   }
@@ -17,7 +24,7 @@ function checkAmount(amount: number): number {
 
 /** Everything bought on the start day. */
 export function lumpSum(days: Day[], startDate: IsoDate, amount: number): StrategyResult {
-  const cents = checkAmount(amount)
+  const cents = checkAmountCents(amount)
   const s = resolveStart(days, startDate)
   return runAccount(days, s, cents, [{ dayIndex: s, cents }])
 }
@@ -59,7 +66,7 @@ function dcaDay(days: Day[], startDate: IsoDate, startIndex: number, k: number):
 
 /** Equal monthly purchases; the last takes the rounding remainder. */
 export function dollarCostAveraging(days: Day[], startDate: IsoDate, amount: number, options: DcaOptions = {}): StrategyResult {
-  const cents = checkAmount(amount)
+  const cents = checkAmountCents(amount)
   const s = resolveStart(days, startDate)
   const windowMonths = options.windowMonths ?? null
   if (windowMonths !== null && (!Number.isInteger(windowMonths) || windowMonths < 1)) {
@@ -103,7 +110,7 @@ const TOLERANCE = 1e-9
 
 /** Buy one part for each dip level reached; each purchase happens at the next trading day's close. */
 export function buyDips(days: Day[], startDate: IsoDate, amount: number, options: DipOptions = {}): StrategyResult {
-  const cents = checkAmount(amount)
+  const cents = checkAmountCents(amount)
   const parts = options.parts ?? 4
   const dip = options.dip ?? 0.1
   if (!Number.isInteger(parts) || parts < 1) {

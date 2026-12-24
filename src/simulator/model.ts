@@ -1,16 +1,28 @@
 import type { Snapshot } from '../../scripts/types.ts'
 import {
   CalcError,
+  EQUAL_TIERS,
+  GROWING_TIERS,
+  MAX_TIERS,
   alignMarket,
+  buyDipTiers,
+  buyDipsWithSignals,
   daysInMonth,
+  dollarCostAveraging,
+  fallFromHigh,
   formatDate,
+  lumpSum,
   parseDate,
   simulate,
+  type AfterNewHigh,
   type Day,
+  type DipSignal,
+  type HighKind,
   type Purchase,
   type IsoDate,
   type Simulation,
   type StrategyResult,
+  type Tier,
 } from '../calc/index.ts'
 import { formatPctSigned, formatRmbPlain } from '../format.ts'
 
@@ -22,7 +34,34 @@ export const INDEX_MODES: { id: IndexMode; label: string }[] = [
   { id: 'price', label: 'S&P 500 price change only' },
 ]
 
-export const DEFAULTS = { amount: '100000', dcaWindow: 'whole' as DcaWindow, dipPercent: '10', parts: '4', mode: 'total' as IndexMode }
+export type DipPlan = 'tiers' | 'simple'
+
+/** One row of the tier editor, as typed: the fall in percent and the share of the dip money in percent. */
+export interface TierRow {
+  fall: string
+  share: string
+}
+
+/** The fall as typed text, in percent, without arithmetic dust (0.15 is "15"). */
+const percentText = (fraction: number) => String(Number((fraction * 100).toFixed(6)))
+export const tierRows = (tiers: readonly Tier[]): TierRow[] => tiers.map((t) => ({ fall: percentText(t.fall), share: String(t.share) }))
+
+export const DEFAULTS = {
+  amount: '100000',
+  dcaWindow: 'whole' as DcaWindow,
+  dipPercent: '10',
+  parts: '4',
+  mode: 'total' as IndexMode,
+  /** When the simulator opens, the dip line is the Tiers plan, 5/10/15/20/30% with 20% each. Simple stays one click away. */
+  dipPlan: 'tiers' as DipPlan,
+  tiers: tierRows(EQUAL_TIERS),
+  startPercent: '0',
+  afterNewHigh: 'again' as AfterNewHigh,
+  high: 'start' as HighKind,
+}
+
+/** The two ready-made tier lists the editor can fill in. */
+export const TIER_PRESETS = { equal: tierRows(EQUAL_TIERS), growing: tierRows(GROWING_TIERS) } as const
 
 /** What the person typed. Kept as text so an empty or half-typed box can be answered with a message. */
 export interface SimInputs {
@@ -30,8 +69,16 @@ export interface SimInputs {
   start: string
   mode: IndexMode
   dcaWindow: DcaWindow
+  /** Simple plan: dip size and number of parts. */
   dipPercent: string
   parts: string
+  /** The dip plan. Left out, it is the Simple plan (inputs written before the Tiers plan existed). */
+  dipPlan?: DipPlan
+  /** Tiers plan. */
+  tiers?: TierRow[]
+  startPercent?: string
+  afterNewHigh?: AfterNewHigh
+  high?: HighKind
 }
 
 export const STRATEGIES = [
@@ -98,6 +145,18 @@ export function readMoney(text: string, what: string): { value: number } | { mes
 
 export const MAX_PARTS = 100
 
+/** What the two dip charts and the signals table draw. The same for both plans: Simple is the same signal loop with one part per level. */
+export interface DipDetails {
+  plan: DipPlan
+  /** Every signal, in order. */
+  signals: DipSignal[]
+  /** Fall below the high on each day from the start day (0 on new-high days), from the engine's own helper. */
+  falls: { date: IsoDate; high: number; fall: number }[]
+  /** One dashed line per tier: the fall (a fraction) and what the line is called. */
+  tiers: { fall: number; label: string }[]
+  high: HighKind
+}
+
 export interface SimOutput {
   days: Day[]
   sim: Simulation
@@ -105,11 +164,78 @@ export interface SimOutput {
   startDay: IsoDate
   endDay: IsoDate
   windowMonths: number | null
-  dipPercent: number
-  parts: number
+  /** Simple plan only (null for the Tiers plan). */
+  dipPercent: number | null
+  parts: number | null
+  dipPlan: DipPlan
+  /** The Tiers plan's settings as read (empty for the Simple plan). */
+  tiers: Tier[]
+  startPercent: number
+  afterNewHigh: AfterNewHigh
+  dips: DipDetails
   mode: IndexMode
   /** Purchases that actually spent money (more than 0 RMB), per strategy: what the sentences, chart and tables use. */
   purchases: Record<StrategyKey, Purchase[]>
+}
+
+/** A fall as a short text: 0.05 is "5%", 0.075 is "7.5%". */
+export const pctText = (fraction: number) => `${percentText(fraction)}%`
+
+/** What the person typed for the Tiers plan, read into the engine's own form. A message says which box is wrong. */
+function readTiers(rows: TierRow[]): { tiers: Tier[] } | { message: string } {
+  const tiers: Tier[] = []
+  for (let i = 0; i < rows.length; i++) {
+    const fall = readNumber(rows[i].fall, `the fall of tier ${i + 1}`)
+    if ('message' in fall) return fall
+    const share = readNumber(rows[i].share, `the share of tier ${i + 1}`)
+    if ('message' in share) return share
+    tiers.push({ fall: fall.value / 100, share: share.value })
+  }
+  return { tiers }
+}
+
+/** The shares as typed, added up, for the running total in the editor. Null while a box is empty or is not a number. */
+export function shareTotal(rows: TierRow[]): number | null {
+  let total = 0
+  for (const r of rows) {
+    const n = readNumber(r.share, 'a share')
+    if ('message' in n) return null
+    total += n.value
+  }
+  return total
+}
+
+/** A new row for the editor: 5 points deeper than the last fall (when that can be read). */
+export function newTierRow(rows: TierRow[]): TierRow {
+  const last = rows.length > 0 ? readNumber(rows[rows.length - 1].fall, 'the fall') : null
+  const next = last && 'value' in last ? Math.min(Number((last.value + 5).toFixed(6)), 99) : 5
+  return { fall: String(next), share: '10' }
+}
+
+export const canAddTier = (rows: TierRow[]) => rows.length < MAX_TIERS
+
+/**
+ * The one visible line under the dip settings: what the chosen plan is, in plain words. Null while the settings cannot be
+ * read (the message above the results says why).
+ */
+export function planLine(input: SimInputs): string | null {
+  if ((input.dipPlan ?? 'simple') === 'simple') {
+    const dip = readNumber(input.dipPercent, 'the dip size')
+    const parts = readNumber(input.parts, 'the number of parts')
+    if ('message' in dip || 'message' in parts) return null
+    return `${parts.value} part${parts.value === 1 ? '' : 's'}, one bought at each ${dip.value}% fall from the highest close since the start.`
+  }
+  const read = readTiers(input.tiers ?? [])
+  const start = readNumber(input.startPercent ?? '0', 'the share bought on the start day')
+  if ('message' in read || 'message' in start || read.tiers.length === 0) return null
+  const shares = read.tiers.map((t) => t.share)
+  const n = shares.length
+  const split = shares.every((x) => x === shares[0]) ? `${shares[0]}% each` : `shares ${shares.join(', ')}%`
+  const parts = [`${n} tier${n === 1 ? '' : 's'}, ${split}`]
+  if (start.value > 0) parts.push(`${start.value}% bought on the start day`)
+  parts.push(input.afterNewHigh === 'once' ? 'each tier buys at most once' : 'a tier can buy again after a new high')
+  if (input.high === 'rolling') parts.push('the high is the highest close of the last 252 trading days')
+  return `${parts.join('; ')}.`
 }
 
 /** Runs the three strategies through the calculation code. Anything wrong with the input comes back as a plain-English message, never a number. */
@@ -117,21 +243,57 @@ export function runSimulation(snapshot: Snapshot, input: SimInputs): { ok: true;
   const amount = readMoney(input.amount, 'the amount')
   if ('message' in amount) return { ok: false, message: amount.message }
   if (input.start.trim() === '') return { ok: false, message: 'Enter a start date.' }
-  const dip = readNumber(input.dipPercent, 'the dip size')
-  if ('message' in dip) return { ok: false, message: dip.message }
-  const parts = readNumber(input.parts, 'the number of parts')
-  if ('message' in parts) return { ok: false, message: parts.message }
-  if (!Number.isInteger(parts.value) || parts.value < 1 || parts.value > MAX_PARTS) {
-    return { ok: false, message: `The number of parts must be a whole number from 1 to ${MAX_PARTS}.` }
+  const plan: DipPlan = input.dipPlan ?? 'simple'
+  const afterNewHigh: AfterNewHigh = input.afterNewHigh ?? 'again'
+  let dipPercent: number | null = null
+  let parts: number | null = null
+  let tiers: Tier[] = []
+  let startPercent = 0
+  if (plan === 'simple') {
+    const dip = readNumber(input.dipPercent, 'the dip size')
+    if ('message' in dip) return { ok: false, message: dip.message }
+    const p = readNumber(input.parts, 'the number of parts')
+    if ('message' in p) return { ok: false, message: p.message }
+    if (!Number.isInteger(p.value) || p.value < 1 || p.value > MAX_PARTS) {
+      return { ok: false, message: `The number of parts must be a whole number from 1 to ${MAX_PARTS}.` }
+    }
+    dipPercent = dip.value
+    parts = p.value
+  } else {
+    const read = readTiers(input.tiers ?? [])
+    if ('message' in read) return { ok: false, message: read.message }
+    tiers = read.tiers
+    const start = readNumber(input.startPercent ?? '0', 'the share bought on the start day')
+    if ('message' in start) return { ok: false, message: start.message }
+    startPercent = start.value
   }
   const windowMonths = input.dcaWindow === 'whole' ? null : Number(input.dcaWindow)
+  const high: HighKind = plan === 'simple' ? 'start' : (input.high ?? 'start')
   try {
     const days = buildDays(snapshot, input.mode)
-    const sim = simulate(days, input.start.trim(), amount.value, { dca: { windowMonths }, dips: { parts: parts.value, dip: dip.value / 100 } })
-    const tooSmall = Math.round(amount.value * 100) < Math.max(sim.dollarCostAveraging.purchases.length, parts.value)
+    const startText = input.start.trim()
+    let sim: Simulation
+    let signals: DipSignal[]
+    if (plan === 'simple') {
+      // Today's rule, unchanged. The signals come from the same loop and are used only to draw the charts and the table.
+      sim = simulate(days, startText, amount.value, { dca: { windowMonths }, dips: { parts: parts!, dip: dipPercent! / 100 } })
+      signals = buyDipsWithSignals(days, startText, amount.value, { parts: parts!, dip: dipPercent! / 100 }).signals
+    } else {
+      const lump = lumpSum(days, startText, amount.value)
+      const dca = dollarCostAveraging(days, startText, amount.value, { windowMonths })
+      const dips = buyDipTiers(days, startText, amount.value, { tiers, startPercent, afterNewHigh, high })
+      sim = { lumpSum: lump, dollarCostAveraging: dca, buyDips: dips }
+      signals = dips.signals
+    }
+    const tooSmall = Math.round(amount.value * 100) < Math.max(sim.dollarCostAveraging.purchases.length, parts ?? 0)
     if (tooSmall) {
       return { ok: false, message: 'This amount is too small: it cannot be split so that every purchase is at least 0.01 RMB. Use a larger amount, fewer parts or a shorter period.' }
     }
+    const falls = fallFromHigh(days, startText, { high })
+    const lines =
+      plan === 'simple'
+        ? signalLevels(dipPercent! / 100, parts!).map((fall) => ({ fall, label: `${pctText(fall)} · 1/${parts}` }))
+        : tiers.map((t) => ({ fall: t.fall, label: `${pctText(t.fall)} · ${t.share}%` }))
     const executed = (r: StrategyResult) => r.purchases.filter((p) => p.rmb > 0)
     return {
       ok: true,
@@ -142,8 +304,13 @@ export function runSimulation(snapshot: Snapshot, input: SimInputs): { ok: true;
         startDay: sim.lumpSum.startDate,
         endDay: sim.lumpSum.endDate,
         windowMonths,
-        dipPercent: dip.value,
-        parts: parts.value,
+        dipPercent,
+        parts,
+        dipPlan: plan,
+        tiers,
+        startPercent,
+        afterNewHigh,
+        dips: { plan, signals, falls, tiers: lines, high },
         mode: input.mode,
         purchases: { lumpSum: executed(sim.lumpSum), dollarCostAveraging: executed(sim.dollarCostAveraging), buyDips: executed(sim.buyDips) },
       },
@@ -152,6 +319,24 @@ export function runSimulation(snapshot: Snapshot, input: SimInputs): { ok: true;
     if (e instanceof CalcError) return { ok: false, message: e.message }
     throw e
   }
+}
+
+/** The fall at each level of the Simple plan: 1, 2, ... times the dip size, leaving out a level at or below zero (as the engine does). */
+function signalLevels(dip: number, parts: number): number[] {
+  const out: number[] = []
+  for (let k = 1; k <= parts; k++) {
+    if (1 - k * dip <= 0) break
+    out.push(k * dip)
+  }
+  return out
+}
+
+/** The words for what happened to a signal. */
+export const OUTCOME_TEXT: Record<DipSignal['outcome'], string> = {
+  bought: 'Bought (full share)',
+  'bought-part': 'Bought, part of the share',
+  'no-money': 'No money left',
+  'data-ended': 'Data ended, nothing bought',
 }
 
 /** One plain sentence per strategy: what happened in the stated past period. No ranking, no forecast. */
@@ -171,7 +356,15 @@ export function sentence(key: StrategyKey, r: StrategyResult, output: SimOutput)
     case 'buyDips': {
       const n = output.purchases[key].length
       const cash = r.cashLeft > 0 ? `; ${formatRmbPlain(r.cashLeft)} was still waiting as cash at the end` : ''
-      return `${lead}buying dips (${n} of ${output.parts} parts bought, one for each ${output.dipPercent}% fall from the highest close) turned ${start} into ${end}${rate}${cash}.`
+      if (output.dipPlan === 'simple') {
+        return `${lead}buying dips (${n} of ${output.parts} parts bought, one for each ${output.dipPercent}% fall from the highest close) turned ${start} into ${end}${rate}${cash}.`
+      }
+      const noMoney = output.dips.signals.filter((x) => x.outcome === 'no-money').length
+      const ended = output.dips.signals.filter((x) => x.outcome === 'data-ended').length
+      const kept = `${n} purchase${n === 1 ? '' : 's'} made, ${noMoney} signal${noMoney === 1 ? '' : 's'} found no money left`
+      const last = ended > 0 ? `, ${ended} signal${ended === 1 ? '' : 's'} came on the last day with nothing bought` : ''
+      const count = output.tiers.length
+      return `${lead}buying dips (the Tiers plan, ${count} tier${count === 1 ? '' : 's'}: ${kept}${last}) turned ${start} into ${end}${rate}${cash}.`
     }
   }
 }

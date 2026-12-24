@@ -442,4 +442,40 @@ describe('E10 fix round: speed, validation, exact cents, cash share', () => {
     const r = buyDipTiers(days, START, 2, { startPercent: 50 })
     expect(r.averageCashShare).toBe(0.58323167)
   })
+  it('Simple and Tiers refuse the same unsafe amounts, with their own "too large" message', () => {
+    const days = consecutive([100, 90, 95])
+    const tooLarge = /too large/
+    const run: [string, (a: number) => unknown][] = [
+      ['buyDips', (a) => buyDips(days, START, a)],
+      ['buyDipsWithSignals', (a) => buyDipsWithSignals(days, START, a)],
+      ['buyDipTiers', (a) => buyDipTiers(days, START, a)],
+      ['lumpSum', (a) => lumpSum(days, START, a)],
+      ['dollarCostAveraging', (a) => dollarCostAveraging(days, START, a)],
+    ]
+    for (const [name, fn] of run) {
+      for (const a of [1e14, 1e15, 1e17, 9.1e13]) {
+        try {
+          fn(a)
+          throw new Error(`${name} accepted ${a}`)
+        } catch (e) {
+          expect(e, `${name} ${a}`).toBeInstanceOf(CalcError)
+          expect((e as CalcError).code).toBe('invalid-input')
+          expect((e as CalcError).message, `${name} ${a}`).toMatch(tooLarge)
+          expect((e as CalcError).message).not.toMatch(/2 decimals/)
+        }
+      }
+      // A small amount with too many decimals still gets the decimals message, and a safe large amount still works.
+      expect(() => fn(100.001), name).toThrow(/at most 2 decimals/)
+      expect(() => fn(5e12), name).not.toThrow()
+    }
+  })
+  it('cash left comes from whole cents, with no float residue (both plans)', () => {
+    const days = consecutive([100, 100, 100])
+    // 123,456,789.07 less the start-day 33% (4,074,074,039 cents) is exactly 82,716,048.68
+    expect(buyDipTiers(days, START, 123456789.07, { startPercent: 33 }).cashLeft).toBe(82716048.68)
+    expect(buyDipTiers(days, START, 100000000.01, { startPercent: 33 }).cashLeft).toBe(67000000.01)
+    // Nothing bought: the cash left is the whole amount, exactly.
+    expect(buyDipsWithSignals(days, START, 123456789.07).cashLeft).toBe(123456789.07)
+    expect(buyDips(days, START, 100000000.01).cashLeft).toBe(100000000.01)
+  })
 })
