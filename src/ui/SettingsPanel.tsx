@@ -16,7 +16,7 @@ export function SettingsPanel({ brief, children }: { brief: ReactNode; children:
   const box = useRef<HTMLDetailsElement>(null)
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    let was = isWide()
+    let was = wide
     const onResize = () => {
       const now = isWide()
       if (now === was) return
@@ -24,8 +24,11 @@ export function SettingsPanel({ brief, children }: { brief: ReactNode; children:
       setWide(now)
       if (!now && body.current?.contains(document.activeElement)) setPhoneOpen(true)
     }
+    // The width may have crossed the line between the first render and now: reconcile it once when subscribing.
+    onResize()
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const open = wide || phoneOpen
   return (
@@ -33,6 +36,10 @@ export function SettingsPanel({ brief, children }: { brief: ReactNode; children:
       ref={box}
       className="settings-panel"
       open={open}
+      onToggle={(e) => {
+        // A native change (browser Find revealing a hidden field, or any other toggle) is copied into the state, so one click always flips what is seen.
+        if (!wide) setPhoneOpen(e.currentTarget.open)
+      }}
     >
       {/* On a wide screen the panel is always open: its heading is not a button and is skipped by the Tab key. */}
       <summary

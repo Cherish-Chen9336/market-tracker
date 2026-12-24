@@ -22,7 +22,7 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
   money invested, cash left, final value in US dollars, the value if the exchange rate had stayed at its
   start value, and the exchange-rate effect); every purchase per strategy (date, RMB spent, rate, index
   level); one sentence per strategy ("In this period (...), lump sum turned 100,000 RMB into ...").
-- **Sources line:** the note bar names the four data sources, including the open companies list "from Wikipedia" (credit required by its licence).
+- **Sources line:** the sources line names the four data sources, including the open companies list "from Wikipedia" (credit required by its licence).
 - **Never:** a "best strategy" label, a forecast, a recommendation.
 - **Limits shown next to the results:** no taxes, no fees, no inflation, waiting cash earns nothing,
   reference exchange rates, China's yearly foreign-exchange quota not modelled, a hypothetical index

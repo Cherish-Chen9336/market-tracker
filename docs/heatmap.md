@@ -43,7 +43,7 @@ brighter the colour, the bigger the move. Grey means no data (never a guessed nu
   each company's full name, small, under its ticker. Where the eight period buttons cannot fit one row
   (under 360 px) they form two even rows of four. Search and drop-down borders are at least 3 to 1
   against the page and white.
-- **Sources:** the note bar at the bottom names the four data sources, including the companies list "from Wikipedia" (credit required by its licence).
+- **Sources:** the sources line at the bottom names the four data sources, including the companies list "from Wikipedia" (credit required by its licence).
 - **Under the map:** the advice note, and whenever 5Y or 10Y is selected a one-line caption that those
   views show only today's members of the index (also at the top of the opened list). What size and
   colour mean, the market day and refresh time, and the full members sentence are in "Learn more".

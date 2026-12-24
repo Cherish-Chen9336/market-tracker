@@ -4,8 +4,8 @@ import { App, NOTE } from '../src/App.tsx'
 import { alignMarket, simulate, type StrategyResult } from '../src/calc/index.ts'
 import { formatAxis, formatPct, formatPctSigned, formatRmb, formatRmbPlain, formatRmbSigned, formatUsd } from '../src/format.ts'
 import { LIMITS, LIMITS_LINE } from '../src/simulator/SimulatorScreen.tsx'
-import { SIM_CHART_LABEL } from '../src/simulator/SimulatorChart.tsx'
-import { simulatorOption } from '../src/simulator/chartOption.ts'
+import { simChartLabel } from '../src/simulator/SimulatorChart.tsx'
+import { MAX_MARKERS, simulatorOption } from '../src/simulator/chartOption.ts'
 import { STRATEGIES, defaultStartDate, readMoney, readNumber, runSimulation } from '../src/simulator/model.ts'
 import { doubled, flat, simSnapshot, wobble } from './fixtures/sim-snapshot.ts'
 import type { Snapshot } from '../scripts/types.ts'
@@ -226,7 +226,13 @@ describe('what the screen says besides the numbers', () => {
     // Everywhere else, the only places the word "forecast" or "predict" appears are the plain sentences that deny one.
     const rest = screen.getByRole('main').textContent!
     expect(rest).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow/i)
-    for (const m of rest.matchAll(/[^.]*\b(?:forecast|predict)\w*\b[^.]*\./gi)) expect(m[0]).toMatch(/not a forecast|does not predict|do not predict|not predict/i)
+    // Remove the exact approved sentences, then no word form of "forecast" or "predict" may remain.
+    const allowed = [NOTE, ...LIMITS, LIMITS_LINE].filter((t) => /forecast|predict/i.test(t))
+    expect(allowed.length).toBeGreaterThan(0)
+    let stripped = rest
+    for (const t of allowed) stripped = stripped.split(t).join(' ')
+    for (const t of ['Past results do not predict future results.', 'The past does not predict the future.', 'It is not a forecast and not investment advice.']) stripped = stripped.split(t).join(' ')
+    expect(stripped).not.toMatch(/\bforecast\w*|\bpredict\w*/i)
     expect(screen.getByTestId('sentence-lumpSum').textContent).toMatch(/^In this period \(2022-01-03 to 2022-12-30\), lump sum turned 100,000 RMB into 300,000 RMB/)
   })
   it('has markers at each purchase, attached to their own line, grouped by date', () => {
@@ -260,8 +266,29 @@ describe('what the screen says besides the numbers', () => {
     expect(o.series[2].markPoint.data[0].tooltip).toContain('1,234.50 RMB')
   })
   it('the chart description does not promise daily values in the tables', () => {
-    expect(SIM_CHART_LABEL).not.toMatch(/same numbers/)
-    expect(SIM_CHART_LABEL).toMatch(/not each day/)
+    const r = runSimulation(wobble(), { amount: '100000', start: '2021-01-04', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    if (!r.ok) throw new Error(r.message)
+    expect(simChartLabel(r.output)).not.toMatch(/same numbers/)
+    expect(simChartLabel(r.output)).toMatch(/not each day/)
+  })
+  it('the chart description names which lines have markers, by the same threshold as the chart', () => {
+    const r = runSimulation(wobble(), { amount: '100000', start: '2021-01-04', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    if (!r.ok) throw new Error(r.message)
+    const rows = r.output.sim.dollarCostAveraging.ledger
+    const dca = (n: number) => rows.slice(0, n).map((row) => ({ ...r.output.purchases.dollarCostAveraging[0], date: row.date }))
+    const withDca = (n: number) => ({ ...r.output, purchases: { ...r.output.purchases, dollarCostAveraging: dca(n) } })
+    expect(rows.length).toBeGreaterThan(MAX_MARKERS + 1)
+    const few = simChartLabel(withDca(MAX_MARKERS))
+    const many = simChartLabel(withDca(MAX_MARKERS + 1))
+    expect(few).toContain(`${MAX_MARKERS} or fewer purchase dates`)
+    expect(few).toContain('Dollar-cost averaging')
+    expect(many).toContain(`${MAX_MARKERS} or fewer purchase dates`)
+    expect(many).not.toContain('Dollar-cost averaging')
+    expect(many).toContain('Purchases')
+    // the chart itself agrees with the text
+    const marks = (o: typeof r.output) => (simulatorOption(o) as unknown as { series: { markPoint: { data: unknown[] } }[] }).series[1].markPoint.data.length
+    expect(marks(withDca(MAX_MARKERS))).toBe(MAX_MARKERS)
+    expect(marks(withDca(MAX_MARKERS + 1))).toBe(0)
   })
   it('says no purchase was executed when the dip signal comes on the last close (or never)', () => {
     open(simSnapshot({ from: '2022-01-03', to: '2022-12-30', price: { '2022-12-30': 50 }, rates: {} }))

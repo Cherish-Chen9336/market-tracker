@@ -76,4 +76,39 @@ describe('the settings panel', () => {
     for (const v of ['1', '12', '123']) fireEvent.change(field, { target: { value: v } })
     expect(panel().open).toBe(true)
   })
+
+  it('one click flips what is seen after the browser opened the closed panel by itself', () => {
+    setWidth(390)
+    draw()
+    expect(panel().open).toBe(false)
+    // Browser Find (or any native toggle) opens the details element without a click.
+    act(() => {
+      panel().open = true
+      panel().dispatchEvent(new Event('toggle'))
+    })
+    expect(panel().open).toBe(true)
+    fireEvent.click(panel().querySelector('summary')!)
+    expect(panel().open).toBe(false)
+    fireEvent.click(panel().querySelector('summary')!)
+    expect(panel().open).toBe(true)
+  })
+
+  it('reconciles a width that crossed 700 px before the effect subscribed, keeping focus', () => {
+    setWidth(1000)
+    // This child narrows the window while the panel is first drawn (after its first render, before its effect), and takes focus.
+    const Narrowing = () => {
+      Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+      return <input aria-label="field" ref={(el) => el?.focus()} />
+    }
+    render(
+      <SettingsPanel brief="x">
+        <Narrowing />
+      </SettingsPanel>,
+    )
+    const field = screen.getByLabelText('field')
+    expect(document.activeElement).toBe(field)
+    expect(panel().open).toBe(true) // narrow now, and a field inside has focus: the panel stays open
+    fireEvent.click(panel().querySelector('summary')!)
+    expect(panel().open).toBe(false)
+  })
 })
