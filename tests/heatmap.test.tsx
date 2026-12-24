@@ -124,6 +124,12 @@ describe('heatmap screen', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '10Y' }))
     expect(screen.getByTestId('members-caption').textContent).toContain("today's index members")
     expect(screen.getAllByText('no data').length).toBeGreaterThan(0)
+    // The words "no data" are in the company's own Change cell, not only in the legend.
+    const missing = snapshot.companies.find((c) => c.changes['10Y'] === null)!
+    expect(missing).toBeTruthy()
+    fireEvent.click(screen.getByText(/^All companies/))
+    const row = within(screen.getByTestId('company-list')).getAllByRole('row').find((r) => r.textContent!.startsWith(missing.ticker))!
+    expect(within(row).getAllByRole('cell').at(-1)!.textContent).toBe('no data')
     unmount()
     render(<App snapshot={snapshot} isSample />)
     expect(screen.getByTestId('sample-banner').textContent).toBe('SAMPLE DATA - not real figures')
@@ -352,6 +358,89 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     fireEvent.click(screen.getByText('Learn more: how to read this map'))
     expect(details[1].open).toBe(true)
     expect(screen.queryByRole('heading', { name: /Performance/ })).toBeNull()
+  })
+
+  it('Enter picks the first match only while the list is open; a later result click picks that result and keeps focus in the box', () => {
+    render(<App snapshot={snapshot} />)
+    const box = screen.getByLabelText('Find a company (ticker or name)') as HTMLInputElement
+    fireEvent.change(box, { target: { value: 'Sample C' } })
+    const buttons = within(screen.getByTestId('search-results')).getAllByRole('button')
+    expect(buttons.length).toBeGreaterThan(1)
+    // Escape closes the list; Enter afterwards picks nothing.
+    fireEvent.keyDown(box, { key: 'Escape' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(within(screen.getByTestId('details')).queryByRole('heading')).toBeNull()
+    // Typing reopens it; a non-first result is picked by its button, and focus returns to the box.
+    fireEvent.change(box, { target: { value: 'Sample Co' } })
+    const again = within(screen.getByTestId('search-results')).getAllByRole('button')
+    const target = searchCompanies(snapshot.companies, 'Sample Co')[1]
+    expect(again[1].textContent).toContain(target.ticker)
+    again[1].focus()
+    fireEvent.click(again[1])
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(target.ticker)
+    expect(screen.queryByTestId('search-results')).toBeNull()
+    expect(document.activeElement).toBe(box)
+  })
+
+  it('a picked company wins over hover in either order, including after a period change', () => {
+    render(<App snapshot={snapshot} />)
+    const [a, b] = snapshot.companies
+    const heading = () => within(screen.getByTestId('details')).getByRole('heading').textContent
+    const box = screen.getByLabelText('Find a company (ticker or name)')
+    fireEvent.click(screen.getByTestId('hover-' + a.ticker))
+    expect(heading()).toContain(a.ticker)
+    fireEvent.change(box, { target: { value: b.ticker } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(heading()).toContain(b.ticker)
+    // Hover A after picking B: B stays, in the details and in the live region.
+    fireEvent.click(screen.getByTestId('hover-' + a.ticker))
+    expect(heading()).toContain(b.ticker)
+    expect(screen.getByTestId('details').getAttribute('aria-live')).toBe('polite')
+    expect(screen.getByTestId('details').textContent).not.toContain(a.name)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '1M' }))
+    expect(heading()).toContain(b.ticker)
+  })
+
+  it('announces the search result count, and closes the list when focus leaves the search area', () => {
+    render(<App snapshot={snapshot} />)
+    const box = screen.getByLabelText('Find a company (ticker or name)')
+    const status = screen.getByTestId('search-status')
+    expect(status.textContent).toBe('')
+    fireEvent.change(box, { target: { value: snapshot.companies[0].ticker } })
+    expect(status.textContent).toMatch(/^\d+ compan(y|ies) found\.$/)
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    fireEvent.change(box, { target: { value: 'zzzzqq' } })
+    expect(status.textContent).toBe('No companies found.')
+    fireEvent.change(box, { target: { value: 'Sample' } })
+    expect(screen.getByTestId('search-results')).toBeTruthy()
+    // Focus moves to a control outside the search area.
+    fireEvent.blur(box, { relatedTarget: screen.getByLabelText('Sector') })
+    expect(screen.queryByTestId('search-results')).toBeNull()
+    // Focus moving to a result inside the area keeps it open.
+    fireEvent.change(box, { target: { value: 'Sample C' } })
+    fireEvent.blur(box, { relatedTarget: within(screen.getByTestId('search-results')).getAllByRole('button')[0] })
+    expect(screen.getByTestId('search-results')).toBeTruthy()
+  })
+
+  it('keeps the search and drop-down borders at 3 to 1 or more on the page and on white', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    const named = (name: string) => new RegExp(`${name}: (#[0-9a-f]{6})`).exec(css)![1]
+    for (const ground of ['--bg', '--surface']) expect(ratio(named('--line-strong'), named(ground))).toBeGreaterThanOrEqual(3)
+  })
+
+  it('keeps the company name in the list rows on a phone (it wraps under the ticker, not hidden)', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).not.toMatch(/\.name\s*\{\s*display:\s*none/)
+    expect(css).not.toMatch(/,\s*\.name\s*\{\s*display:\s*none/)
+    render(<App snapshot={snapshot} />)
+    fireEvent.click(screen.getByText(/^All companies/))
+    const c = snapshot.companies[0]
+    expect(screen.getByRole('button', { name: new RegExp(`${c.ticker}.*${c.name}`) })).toBeTruthy()
   })
 
   it('splits the eight changes into two four-column tables on a phone and keeps one row of eight otherwise', () => {

@@ -12,7 +12,7 @@ const PHONE_WIDTH = 700
 const PHONE_MAP_HEIGHT = 480
 const MIN_MAP_HEIGHT = 430
 /** Room kept for the one details row under the map (it keeps this height whether or not a company is picked). */
-const DETAILS_ROW_HEIGHT = 56
+const DETAILS_ROW_HEIGHT = 64
 const RESIZE_DELAY_MS = 150
 const MAX_RESULTS = 8
 
@@ -41,12 +41,12 @@ export function legendLabel(change: number): string {
 const MEMBERS_CAPTION = "5Y and 10Y show today's index members only, including how they did before they joined. Not the index's own history."
 
 /** The map's height: the window's height less what sits above the map, the details row and the note bar; fixed on a phone. */
-function computeLayout(mapTop: number | null): { narrow: boolean; height: number } {
+function computeLayout(mapTop: number | null, detailsHeight = 0): { narrow: boolean; height: number } {
   const narrow = window.innerWidth < PHONE_WIDTH
   if (narrow) return { narrow, height: PHONE_MAP_HEIGHT }
   const note = document.querySelector('.note-bar')?.getBoundingClientRect().height ?? 0
   const top = mapTop ?? 0
-  return { narrow, height: Math.max(MIN_MAP_HEIGHT, Math.floor(window.innerHeight - top - DETAILS_ROW_HEIGHT - note - 16)) }
+  return { narrow, height: Math.max(MIN_MAP_HEIGHT, Math.floor(window.innerHeight - top - Math.max(DETAILS_ROW_HEIGHT, detailsHeight) - note - 24)) }
 }
 
 export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapshot; noteSlot?: ReactNode }) {
@@ -61,22 +61,28 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const [layout, setLayout] = useState(() => (typeof window === 'undefined' ? { narrow: false, height: 600 } : computeLayout(null)))
   const mapRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const searchAreaRef = useRef<HTMLDivElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const asofRef = useRef<HTMLDivElement>(null)
+  const detailsRef = useRef<HTMLDivElement>(null)
 
   const byTicker = useMemo(() => new Map(snapshot.companies.map((c) => [c.ticker, c])), [snapshot])
   const tree = useMemo(() => buildTree(snapshot, period, zoom), [snapshot, period, zoom])
   const sectors = useMemo(() => sectorsOf(snapshot), [snapshot])
   const results = useMemo(() => searchCompanies(snapshot.companies, query), [snapshot, query])
   const list = useMemo(() => sortCompanies(snapshot.companies, sortKey, descending, period), [snapshot, sortKey, descending, period])
-  const shown = byTicker.get(hovered ?? selected ?? '')
+  // A picked company wins over a hover: hovering only shows details while nothing is picked.
+  const shown = byTicker.get(selected ?? hovered ?? '')
   const shareLabel = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
   const scale = COLOUR_SCALE[period]
   const showMembers = period === '5Y' || period === '10Y'
 
-  // The map is as tall as the window allows; a window change is acted on at most once every 150 ms (each change rebuilds the chart).
+  // The map is as tall as the window allows, using the real height of the details row and the real space above the map.
+  // A change is acted on at most once every 150 ms (each change rebuilds the chart).
   useLayoutEffect(() => {
     const apply = () => {
       const top = mapRef.current ? mapRef.current.getBoundingClientRect().top + window.scrollY : null
-      const next = computeLayout(top)
+      const next = computeLayout(top, detailsRef.current?.offsetHeight ?? 0)
       setLayout((old) => (old.narrow === next.narrow && old.height === next.height ? old : next))
     }
     apply()
@@ -86,9 +92,13 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
       timer = setTimeout(apply, RESIZE_DELAY_MS)
     }
     window.addEventListener('resize', onResize)
+    // The details row can wrap taller, and the lines above the map can wrap, without the window changing.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize)
+    for (const el of [toolbarRef.current, asofRef.current, detailsRef.current]) if (el) observer?.observe(el)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('resize', onResize)
+      observer?.disconnect()
     }
   }, [])
 
@@ -96,6 +106,16 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   useEffect(() => {
     setResultsOpen(true)
   }, [query])
+
+  // A press outside the search area closes the result list (a keyboard move out is handled by the area's blur).
+  useEffect(() => {
+    if (!resultsOpen) return
+    const onDown = (e: Event) => {
+      if (searchAreaRef.current && e.target instanceof Node && !searchAreaRef.current.contains(e.target)) setResultsOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [resultsOpen])
 
   const pick = (c: SnapshotCompany | LeafInfo) => {
     setSelected(c.ticker)
@@ -119,7 +139,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
 
   return (
     <section className="heatmap" aria-label="Heatmap">
-      <div className="toolbar">
+      <div className="toolbar" ref={toolbarRef}>
         <span className="toolbar-title">S&amp;P 500</span>
         <Segmented className="periods" label="Period" options={PERIOD_KEYS.map((p) => ({ value: p, label: p }))} value={period} onChange={setPeriod} />
         <label className="sector-pick">
@@ -134,6 +154,10 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
         </label>
         <div
           className="search"
+          ref={searchAreaRef}
+          onBlur={(e) => {
+            if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setResultsOpen(false)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Escape' && query.trim() !== '' && resultsOpen) {
               setResultsOpen(false)
@@ -153,12 +177,15 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
             autoComplete="off"
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && results[0]) {
+              if (e.key === 'Enter' && resultsOpen && results[0]) {
                 pick(results[0])
                 setResultsOpen(false)
               }
             }}
           />
+          <div className="sr-only" role="status" aria-live="polite" data-testid="search-status">
+            {query.trim() !== '' && resultsOpen ? (results.length === 0 ? 'No companies found.' : `${results.length} ${results.length === 1 ? 'company' : 'companies'} found.`) : ''}
+          </div>
           {query.trim() !== '' && resultsOpen && (
             <ul aria-label="Search results" data-testid="search-results">
               {results.length === 0 && <li>No company found.</li>}
@@ -169,6 +196,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
                     onClick={() => {
                       pick(c)
                       setResultsOpen(false)
+                      searchRef.current?.focus({ preventScroll: true })
                     }}
                   >
                     <span>
@@ -184,7 +212,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
         </div>
       </div>
 
-      <div className="asof" data-testid="map-asof">
+      <div className="asof" ref={asofRef} data-testid="map-asof">
         <span className="when">
           <strong>US market close · {formatDay(snapshot.marketDay)} · not live</strong>
         </span>
@@ -212,7 +240,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
         <HeatmapChart tree={tree} height={layout.height} resetKey={zoom ?? ''} onHover={(i) => setHovered(i?.ticker ?? null)} onSelect={pick} onSector={setZoom} />
       </div>
 
-      <div className="details" data-testid="details" aria-live="polite">
+      <div className="details" ref={detailsRef} data-testid="details" aria-live="polite">
         {shown ? (
           <>
             <h3 className="details-who">

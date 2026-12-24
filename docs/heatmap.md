@@ -27,14 +27,22 @@ brighter the colour, the bigger the move. Grey means no data (never a guessed nu
   The map's own name for screen readers is the old title ("S&P 500 - 1-Day Performance").
 - **Details:** hover or tap a box, a search result or a list row: company, sector, share, and the
   change for all eight periods (one row of eight headed cells; two tables of four on a phone, so the
-  page never scrolls sideways). Picking a company (search, list, keyboard, tap) always wins over an
-  earlier hover.
+  page never scrolls sideways). The map's height leaves room for the details row's real height (it
+  can wrap taller) and for whatever sits above the map, measured again whenever those change, with a
+  430-pixel floor on a laptop and a fixed 480 on a phone. Picking a company (search, list, keyboard, tap) always wins over an
+  earlier hover; hovering only shows details while nothing is picked.
 - **Sector captions** sit in an 18-pixel band at the top of each sector (reserved by the chart on the
   sector itself, so company boxes never start under a caption). On narrow screens a long name is
   cut with "..." to the sector's width; the full name is on the sector button.
 - **Sector zoom:** tap a sector name in the map or use the Sector drop-down.
 - **Search and list:** the search box finds any company by ticker or name; the list shows all
   companies and sorts by its column headings (Company, Share, Change). Both work by keyboard and on a phone.
+  The result list closes on Escape or when focus or a press leaves the search area; Enter picks the
+  first match only while the list is open; picking a result returns focus to the box. A polite status
+  line announces "N companies found." or "No companies found." while typing. On a phone the list shows
+  each company's full name, small, under its ticker. Where the eight period buttons cannot fit one row
+  (under 360 px) they form two even rows of four. Search and drop-down borders are at least 3 to 1
+  against the page and white.
 - **Under the map:** the advice note, and whenever 5Y or 10Y is selected a one-line caption that those
   views show only today's members of the index (also at the top of the opened list). What size and
   colour mean, the market day and refresh time, and the full members sentence are in "Learn more".
