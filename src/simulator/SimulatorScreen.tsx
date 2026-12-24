@@ -3,10 +3,11 @@ import type { Snapshot } from '../../scripts/types.ts'
 import type { AfterNewHigh, HighKind } from '../calc/index.ts'
 import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, formatUsd } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
-import { Disclosure } from '../ui/Disclosure.tsx'
+import { Disclosure, LazyDisclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
 import { Segmented } from '../ui/Segmented.tsx'
+import { OtherPlansTable, OtherStartDates } from './OtherStarts.tsx'
 import { SimulatorChart } from './SimulatorChart.tsx'
 import { CashChart, FallsChart } from './TierCharts.tsx'
 import { tierKey } from './tierChartOption.ts'
@@ -448,6 +449,14 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
         <Disclosure summary="Tier signals">
           <SignalsTable output={output} />
         </Disclosure>
+
+        <LazyDisclosure summary="The same period with other dip plans" testId="plans-disclosure">
+          {() => <OtherPlansTable output={output} />}
+        </LazyDisclosure>
+
+        <LazyDisclosure summary="Other start dates" testId="windows-disclosure">
+          {() => <OtherStartDates output={output} />}
+        </LazyDisclosure>
 
         <Disclosure summary="Purchases">
           {STRATEGIES.map((s) => {

@@ -301,7 +301,8 @@ describe('the two charts and their text', () => {
     expect(fallsLabel(out)).toContain('Every signal, with its date, tier and outcome, is listed under "Tier signals"')
     expect(fallsLabel(out)).toMatch(/deepest fall was \d+\.\d% on 20\d\d-\d\d-\d\d/)
     expect(fallsLabel(out)).toContain('5 dashed lines')
-    expect(cashLabel(out)).toContain('The cash left after each single purchase')
+    // Both halves of the description: what the number means (per single purchase, also on a shared day) and where it is (the last column).
+    expect(cashLabel(out)).toContain('The cash left after each single purchase, also when several are made on one day, is the last column of the tables under "Purchases".')
     expect(cashLabel(out)).toContain(formatRmb(out.sim.buyDips.ledger[0].cashRmb))
   })
   it('without hovering: the signals table and the purchases (with the cash after each) are reachable with the keyboard, and the charts are named images', () => {
@@ -446,14 +447,14 @@ describe('step 6.2 fix round', () => {
     const close = run({ tiers: [{ fall: '5', share: '50' }, { fall: '6', share: '50' }] })
     expect(visibleLabels(close, 240)).toEqual([true, false])
     expect(visibleLabels(close, 2000)).toEqual([true, true])
-    expect(tierKey(out)).toBe('Tiers: 5% → 20% of the money, 5.01% → 20%, 10% → 60%')
-    expect(fallsLabel(out)).toContain('Tiers: 5% → 20% of the money, 5.01% → 20%, 10% → 60%')
+    expect(tierKey(out)).toBe('Tiers: 5% → 20% of the dip money, 5.01% → 20%, 10% → 60%')
+    expect(fallsLabel(out)).toContain('Tiers: 5% → 20% of the dip money, 5.01% → 20%, 10% → 60%')
     // On the screen the same line sits under the chart.
     open(wobble())
     type('Start date', '2021-01-04')
     type('Tier 2 fall (%)', '5.01')
-    expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 5% → 20% of the money, 5.01% → 20%, 15% → 20%, 20% → 20%, 30% → 20%')
+    expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 5% → 20% of the dip money, 5.01% → 20%, 15% → 20%, 20% → 20%, 30% → 20%')
     click('Simple')
-    expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 10% → 1/4 of the money, 20% → 1/4, 30% → 1/4, 40% → 1/4')
+    expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 10% → 1/4 of the dip money, 20% → 1/4, 30% → 1/4, 40% → 1/4')
   })
 })

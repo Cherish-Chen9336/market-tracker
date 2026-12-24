@@ -504,3 +504,80 @@ just inside and just outside the tolerance; a signal on the last day, with
 and without money left ("data ended" both times, nothing bought); dip money
 of 0 (allowed) and of 0.50 RMB (message).
 **E10m. Errors.** One test per bad setting in the table of section 9.
+
+## 11. Windows
+
+The simulator can run the same strategies again from many different start days, to show how much the start day moved the
+result. Each run is a **window**: a start day and an end day a whole number of years later. Everything here describes what a
+rule did with past prices. It is not advice and not a forecast.
+
+### Which windows exist
+
+1. **Start.** A window starts on the first trading day in the data of each calendar month. (The first month of the data
+   counts from its first row, even when that row is not the first trading day of the real month; the data cannot tell
+   better.) Every window of one run has the same length, `N` years.
+2. **Counted only if it fits.** A window is counted only if its start date + `N` years is on or before the last data day.
+   The same calendar date `N` years later is used; 29 February becomes 28 February when that year has no 29 February.
+3. **End.** A window ends on the last trading day on or before start date + `N` years. That day can be a weekend's
+   Friday or a holiday's day before; it is never later than the date.
+4. **No window fits** (the data is shorter than `N` years from its first month): the list is empty and the screen says so in
+   a plain message, not an empty chart.
+5. **Separate periods.** The number of windows of `N` years that fit one after the other without overlapping, counted
+   from the first data day: the largest `k` with first data day + `k` x `N` years on or before the last data day. (Ten
+   years of data hold two separate five-year periods.) The screen uses it to say how little the many overlapping windows
+   add.
+
+### What a window's result is
+
+All three strategies use the **same start and the same end**, the same amount and the same index. A window's result is
+**exactly the same strategy run on the data cut off at the window's last day**, starting on the window's first day:
+
+- the high starts afresh at the window's first day (the highest close "since the start" and the 252-day high never look
+  before it);
+- a dip signal on the window's last day buys nothing (outcome "data ended"), as in section 10, even if the next day in
+  the full data would have been a purchase day;
+- dollar-cost averaging buys once a month from the window's first day until its last day (section 5, on the cut data);
+- the yearly rate, deepest fall and every other figure are those of section 3 for that cut run.
+
+Nothing is looked up from the later data, so a window's result never depends on what happened after its end.
+
+### Summary over the windows
+
+For each strategy: the **lowest**, the **middle** (median: the middle final value when the number of windows is odd, the
+mean of the two middle values when it is even) and the **highest** final value, and for dollar-cost averaging and the dip
+plan, **in how many windows the strategy ended below lump sum** (its final value strictly lower than lump sum's in that
+window; a tie counts as neither below nor above). The count of windows in which buying dips ended **above** lump sum is
+given the same way. Lump sum has no "below lump sum" count.
+
+### The other dip plans, same period
+
+The table "The same period with other dip plans" runs nine plans on one period, each its own engine run with the screen's
+amount, start day and index: lump sum; monthly buying with the screen's window; the dip plan as set on the screen;
+Simple 10% x 4; Equal tiers (5/10/15/20/30, 20% each) buy again; Equal tiers buy once; Growing tiers
+(10/15/20/25/30) buy again; Growing tiers buy once; Equal tiers buy once with 50% bought on the start day. The preset rows
+use 0% on the start day except the last, and the screen's "the high" setting. A row whose settings cannot be run (for
+example an amount too small to cut into 100 parts) shows the engine's message instead of numbers. The row "the dip plan as
+set on the screen" equals the screen's own result exactly.
+
+All examples: amount 100,000, rate 7.0 flat, valuation level = price level, 1-year windows, whole-period monthly buying and
+the Equal tiers (buy again, since the start).
+
+**E11a. Three windows.** Rows 2020-01-06 (100), 2021-01-06 (110), 2022-01-06 (121), 2023-01-06 (133.1), one row in each
+month shown. The 2020, 2021 and 2022 rows each start a window (their date + 1 year, 2021-01-06, 2022-01-06 and
+2023-01-06, is on or before the last data day); the 2023 row cannot (2024-01-06 is after the data). Windows end on
+2021-01-06, 2022-01-06 and 2023-01-06. **Lump sum** ends at 110,000 in each: 100,000 x 110/100, 100,000 x 121/110 and
+100,000 x 133.1/121, each 1.1 times the money. **Dollar-cost averaging** buys 50,000 on the first and 50,000 on the last
+day of each window (the months in between have no rows in the data and are skipped): 50,000 x 110/100 + 50,000 =
+**105,000**, and the same 105,000 in the other two. **Buying dips** never sees a fall: **100,000** in each, all of it
+cash. Separate periods: the first day + 1 year is 2021-01-06, + 2 years 2022-01-06, + 3 years 2023-01-06, all on or before
+the last day, + 4 years is after it: **3**.
+**E11b. A signal on the window's last day.** Rows 2020-01-06 (100), 2020-07-01 (110), 2021-01-06 (104), 2021-01-07 (120).
+Only the window starting 2020-01-06 fits (2020-07-01 + 1 year is after the last day); it ends on 2021-01-06. There 104 is
+5.45% below the high of 110: the 5% tier signals on the window's last day, nothing is bought, and buying dips ends at
+**100,000**; lump sum ends at **104,000**. Run on all the data, the same plan would buy 20,000 at 120 on 2021-01-07.
+**E11c. Window ends.** With weekday data, the window starting on Friday 2022-07-01 would end on Saturday 2023-07-01, so it
+ends on Friday **2023-06-30**. A start on **29 February** 2020 ends on **28 February** 2021 (a row on 1 March 2021 is not part of
+it).
+**E11d. No window.** Two years of data and 5-year windows: no window, the list is empty.
+**E11e. The plans table.** Each of the nine rows equals the engine run for that plan on its own; the row for the dip plan
+as set equals the screen's own result.

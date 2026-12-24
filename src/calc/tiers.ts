@@ -287,7 +287,7 @@ export function buyDipsWithSignals(
   days: Day[],
   startDate: IsoDate,
   amount: number,
-  options: { parts?: number; dip?: number } = {},
+  options: { parts?: number; dip?: number; high?: HighKind; rollingDays?: number } = {},
 ): TierResult {
   const cents = checkAmountCents(amount)
   const parts = options.parts ?? 4
@@ -298,7 +298,10 @@ export function buyDipsWithSignals(
   if (typeof dip !== 'number' || !(dip > 0 && dip < 1)) {
     throw new CalcError('invalid-input', 'The dip size must be above 0% and below 100%.')
   }
+  const high = options.high ?? 'start'
+  const rollingDays = options.rollingDays ?? ROLLING_DAYS
+  checkHighSettings(high, rollingDays)
   const s = resolveStart(days, startDate)
   const rungs: Rung[] = simpleDipLevels(dip, parts).map((fall) => ({ fall, parts: 1 }))
-  return runCore(days, s, { cents, startCents: 0, partCount: parts, rungs, again: true, rollingDays: null })
+  return runCore(days, s, { cents, startCents: 0, partCount: parts, rungs, again: true, rollingDays: high === 'rolling' ? rollingDays : null })
 }

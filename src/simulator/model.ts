@@ -8,23 +8,32 @@ import {
   buyDipTiers,
   buyDipsWithSignals,
   checkPurchasesFit,
+  comparePlans,
   daysInMonth,
   dollarCostAveraging,
   fallFromHigh,
   formatDate,
   lumpSum,
   parseDate,
+  separateWindows,
   simpleDipLevels,
   simulate,
+  simulateWindows,
+  summariseWindows,
   type AfterNewHigh,
   type Day,
+  type DipPlanSpec,
   type DipSignal,
   type HighKind,
+  type PlanKey,
+  type PlanRow,
   type Purchase,
   type IsoDate,
   type Simulation,
   type StrategyResult,
   type Tier,
+  type WindowSimulation,
+  type WindowsSummary,
 } from '../calc/index.ts'
 import { formatPctSigned, formatRmbPlain } from '../format.ts'
 
@@ -175,6 +184,8 @@ export interface SimOutput {
   startPercent: number
   afterNewHigh: AfterNewHigh
   dips: DipDetails
+  /** The dip plan as the engine takes it, so the other tables can run the same plan again. */
+  dipSpec: DipPlanSpec
   mode: IndexMode
   /** Purchases that actually spent money (more than 0 RMB), per strategy: what the sentences, chart and tables use. */
   purchases: Record<StrategyKey, Purchase[]>
@@ -310,6 +321,7 @@ export function runSimulation(snapshot: Snapshot, input: SimInputs): { ok: true;
         startPercent,
         afterNewHigh,
         dips: { plan, signals, falls, tiers: lines, high },
+        dipSpec: plan === 'simple' ? { kind: 'simple', parts: parts!, dip: dipPercent! / 100 } : { kind: 'tiers', tiers, startPercent, afterNewHigh, high },
         mode: input.mode,
         purchases: { lumpSum: executed(sim.lumpSum), dollarCostAveraging: executed(sim.dollarCostAveraging), buyDips: executed(sim.buyDips) },
       },
@@ -356,4 +368,79 @@ export function sentence(key: StrategyKey, r: StrategyResult, output: SimOutput)
       return `${lead}buying dips (the Tiers plan, ${count} tier${count === 1 ? '' : 's'}: ${kept}${last}) turned ${start} into ${end}${rate}${cash}.`
     }
   }
+}
+
+/** The length of the windows in "Other start dates", in years. */
+export const WINDOW_YEARS = 5
+
+const monthlyName = (months: number | null) => (months === null ? 'the whole period' : `${months} months`)
+
+/** The nine rows of "The same period with other dip plans", in this order, with their names. */
+export function planLabel(key: PlanKey, output: SimOutput): string {
+  switch (key) {
+    case 'lumpSum':
+      return 'Lump sum'
+    case 'monthly':
+      return `Monthly buying (${monthlyName(output.windowMonths)})`
+    case 'screenPlan':
+      return `Buying dips as set here (${output.dipPlan === 'simple' ? 'Simple plan' : 'Tiers plan'})`
+    case 'simple10x4':
+      return 'Simple: 10% × 4 parts'
+    case 'equalAgain':
+      return 'Equal tiers, buy again'
+    case 'equalOnce':
+      return 'Equal tiers, buy once'
+    case 'growingAgain':
+      return 'Growing tiers, buy again'
+    case 'growingOnce':
+      return 'Growing tiers, buy once'
+    case 'equalOnceHalf':
+      return 'Equal tiers, buy once, 50% on the start day'
+  }
+}
+
+/** The plans table: each row is its own engine run on the screen's period, amount and index. */
+export function otherPlans(output: SimOutput): { key: PlanKey; label: string; row: PlanRow }[] {
+  const rows = comparePlans(output.days, output.startDay, output.amount, { windowMonths: output.windowMonths, dip: output.dipSpec, high: output.dips.high })
+  return rows.map((row) => ({ key: row.key, label: planLabel(row.key, output), row }))
+}
+
+export interface WindowsView {
+  years: number
+  rows: WindowSimulation[]
+  summary: WindowsSummary
+  /** How many five-year periods fit one after the other without overlapping. */
+  separate: number
+  first: IsoDate
+  last: IsoDate
+}
+
+/** "Other start dates": the screen's settings run over every five-year window. A message instead when no window fits or a run cannot be made. */
+export function windowsView(output: SimOutput): { ok: true; view: WindowsView } | { ok: false; message: string } {
+  const years = WINDOW_YEARS
+  const first = output.days[0].date
+  const last = output.days[output.days.length - 1].date
+  try {
+    const rows = simulateWindows(output.days, years, output.amount, { dca: { windowMonths: output.windowMonths }, dip: output.dipSpec })
+    if (rows.length === 0) {
+      return { ok: false, message: `The data on this page (${first} to ${last}) is shorter than ${years} years of whole months, so no ${years}-year window fits.` }
+    }
+    return { ok: true, view: { years, rows, summary: summariseWindows(rows), separate: separateWindows(output.days, years), first, last } }
+  } catch (e) {
+    if (e instanceof CalcError) return { ok: false, message: e.message }
+    throw e
+  }
+}
+
+/** The one sentence that counts the windows. A plain past-tense fact: no ranking, no forecast. */
+export function windowCountSentence(view: WindowsView): string {
+  const n = view.summary.count
+  const k = view.summary.buyDipsAboveLumpSum
+  return `Of these ${n} overlapping five-year windows, buying dips ended above lump sum in ${k}.`
+}
+
+/** The caption: how little the many windows add. */
+export function windowCaption(view: WindowsView): string {
+  const m = view.separate
+  return `These ${view.summary.count} windows overlap heavily. The data on this page (${view.first} to ${view.last}) contains only ${m} separate five-year period${m === 1 ? '' : 's'}.`
 }

@@ -207,6 +207,9 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .tier-remove { padding: 0; min-width: 40px; width: 40px; min-height: 40px; font-size: 1.1rem; line-height: 1; }
 .tier-total { margin: 0; font-size: var(--fs-small); color: var(--ink); }
 .plan-line { margin: 0; font-size: var(--fs-small); color: var(--muted); }
+table.results td.plan-message { text-align: left; color: var(--muted); }
+.windows-notes { margin: 8px 0 0; padding-left: 18px; }
+.windows-notes li { margin: 4px 0; }
 .chart-note { margin: 2px 0 4px; color: var(--muted); font-size: var(--fs-small); }
 .plan-line-results { display: none; margin: -4px 0 10px; }
 @media (max-width: 699px) {

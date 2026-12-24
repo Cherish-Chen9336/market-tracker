@@ -34,9 +34,9 @@ export function signalDays(output: SimOutput): SignalDay[] {
   return [...byDate.values()]
 }
 
-/** The tiers written out in one line, for the text under the falls chart: "Tiers: 5% → 20% of the money, 10% → 20%, ...". */
+/** The tiers written out in one line, for the text under the falls chart: "Tiers: 5% → 20% of the dip money, 10% → 20%, ...". */
 export function tierKey(output: SimOutput): string {
-  const items = output.dips.tiers.map((t, i) => `${pctText(t.fall)} → ${t.share}${i === 0 ? ' of the money' : ''}`)
+  const items = output.dips.tiers.map((t, i) => `${pctText(t.fall)} → ${t.share}${i === 0 ? ' of the dip money' : ''}`)
   return `Tiers: ${items.join(', ')}`
 }
 
@@ -49,7 +49,10 @@ export const LABEL_ROOM = 15
 
 /** The deepest point the falls axis shows, in percent: the deepest fall or tier, up to the next multiple of 5. Set explicitly so label places can be worked out. */
 export function fallsAxisMax(output: SimOutput): number {
-  const deepest = Math.max(...output.dips.falls.map((f) => f.fall), ...output.dips.tiers.map((t) => t.fall))
+  // A loop, not Math.max(...list): ten years of days are thousands of values, too many to pass as arguments safely.
+  let deepest = 0
+  for (const f of output.dips.falls) if (f.fall > deepest) deepest = f.fall
+  for (const t of output.dips.tiers) if (t.fall > deepest) deepest = t.fall
   return Math.max(5, Math.ceil((deepest * 100) / 5) * 5)
 }
 
