@@ -105,3 +105,16 @@ describe('shared pieces', () => {
     expect(screen.getByText('solid line')).toBeTruthy()
   })
 })
+
+describe('focused controls stay clear of the fixed note bar', () => {
+  // jsdom cannot scroll or lay out; the real check is the headless-browser Tab scan.
+  it('gives focusable elements a scroll margin built from the bar height', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).toMatch(/scroll-margin-bottom:\s*calc\(var\(--note-h/)
+    expect(css).toMatch(/scroll-padding-bottom:\s*calc\(var\(--note-h/)
+  })
+})
+
+it('also gives the scrollable table region a scroll margin', () => {
+  expect(readFileSync('src/style.css', 'utf8')).toMatch(/\.scroll\s*\{\s*scroll-margin-bottom/)
+})

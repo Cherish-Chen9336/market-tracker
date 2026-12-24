@@ -28,6 +28,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs)
 @media (min-width: 700px) {
   .note-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; }
   html { scroll-padding-bottom: calc(var(--note-h, 0px) + 12px); }
+  /* Keep a focused control clear of the fixed bar even when it already sits inside the bar's band. */
+  a, button, input, select, textarea, summary, [tabindex], .scroll { scroll-margin-bottom: calc(var(--note-h, 0px) + 12px); }
 }
 @media (max-width: 699px) {
   .app { padding-bottom: var(--pad); }
