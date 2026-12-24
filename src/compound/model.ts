@@ -65,26 +65,27 @@ export function yearRows(output: CompoundOutput): { label: string; row: Compound
 export function compoundOption(output: CompoundOutput) {
   const rows = output.result.rows
   const loss = rows.some((r) => r.interest < 0)
-  const line = (name: string, colour: string, pick: (r: CompoundRow) => number, width = 2) => ({
+  const line = (name: string, colour: string, pattern: 'solid' | 'dashed' | 'dotted', pick: (r: CompoundRow) => number, width = 2) => ({
     name,
     type: 'line' as const,
     showSymbol: false,
-    lineStyle: { width, color: colour },
+    lineStyle: { width, color: colour, type: pattern },
     itemStyle: { color: colour },
     data: rows.map((r) => [r.month / 12, pick(r)]),
   })
   const series = [
-    line('Money paid in', '#1b5fbf', (r) => r.paidIn),
-    line('Balance', '#2a8a4a', (r) => r.balance, 3),
-    line(loss ? 'Interest (loss)' : 'Interest earned', '#d9730d', (r) => r.interest),
+    line('Money paid in', '#1b5fbf', 'dashed', (r) => r.paidIn),
+    line('Balance', '#2a8a4a', 'solid', (r) => r.balance, 3),
+    line(loss ? 'Interest (loss)' : 'Interest earned', '#d9730d', 'dotted', (r) => r.interest),
   ]
   return {
     animation: false,
-    grid: { left: 64, right: 16, top: 48, bottom: 40 },
-    legend: { top: 0 },
+    textStyle: { fontSize: 12, color: '#4a5260' },
+    grid: { left: 64, right: 16, top: 64, bottom: 40 },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: '#4a5260' } },
     tooltip: { trigger: 'axis' as const },
-    xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years },
-    yAxis: { type: 'value' as const, name: 'RMB', axisLabel: { formatter: (v: number) => formatAxis(v) } },
+    xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
+    yAxis: { type: 'value' as const, name: 'RMB', nameTextStyle: { align: 'left' as const }, axisLabel: { formatter: (v: number) => formatAxis(v) }, splitLine: { lineStyle: { color: '#e6e8ec', width: 1 } } },
     series,
   }
 }

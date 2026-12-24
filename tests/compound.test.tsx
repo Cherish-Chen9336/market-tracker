@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App, CALC_NOTE } from '../src/App.tsx'
 import { compoundInterest } from '../src/calc/index.ts'
-import { COMPOUND_CHART_LABEL, COMPOUND_LIMITS } from '../src/compound/CompoundScreen.tsx'
+import { COMPOUND_CHART_LABEL, COMPOUND_LIMITS, COMPOUND_LIMITS_LINE } from '../src/compound/CompoundScreen.tsx'
 import { runCompound, yearRows } from '../src/compound/model.ts'
 import { formatRmb, formatRmbSigned } from '../src/format.ts'
 
@@ -160,6 +160,60 @@ describe('compound interest screen', () => {
     open()
     for (const l of COMPOUND_LIMITS) expect(screen.getByTestId('compound-limits').textContent).toContain(l)
     expect(screen.getByTestId('compound-limits').textContent).toMatch(/not a forecast/)
+    // The one-line version is in sight (outside every disclosure), right after the cards.
+    const line = screen.getByTestId('compound-limits-line')
+    expect(line.closest('details')).toBeNull()
+    expect(line.textContent).toBe(COMPOUND_LIMITS_LINE)
+    expect(screen.getByTestId('compound-cards').nextElementSibling).toBe(line)
+    for (const word of ['Same rate every month', 'taxes', 'fees', 'inflation', 'not a forecast']) expect(line.textContent).toContain(word)
+    expect(screen.getByTestId('compound-limits').closest('details')!.open).toBe(false)
     expect(runCompound({ start: '1', monthly: '1', ratePercent: 'x', years: '1' }).ok).toBe(false)
+  })
+})
+
+describe('R3: compound cards, line patterns and the settings fold', () => {
+  it('shows three cards and tells the three lines apart by pattern as well as colour', () => {
+    open()
+    expect(screen.getByTestId('compound-cards').closest('details')).toBeNull()
+    expect(screen.getByTestId('compound-cards').children).toHaveLength(3)
+    const c = JSON.parse(screen.getByTestId('compound-chart').textContent!) as { series: { name: string; lineStyle: { type: string } }[] }
+    expect(c.series.map((s) => s.lineStyle.type)).toEqual(['dashed', 'solid', 'dotted'])
+  })
+
+  it('shows no card and no chart for bad input, and the one-line limits stay', () => {
+    open()
+    type(/Yearly rate/, '')
+    expect(screen.queryByTestId('compound-cards')).toBeNull()
+    expect(screen.queryByTestId('compound-chart')).toBeNull()
+    expect(screen.getByTestId('compound-limits-line').closest('details')).toBeNull()
+  })
+
+  it('keeps "Year by year" and "Learn more: how to read this" closed until clicked', () => {
+    open()
+    for (const name of ['Year by year', 'Learn more: how to read this']) {
+      const d = screen.getByText(name, { selector: 'summary' }).closest('details')!
+      expect(d.open, name).toBe(false)
+      fireEvent.click(screen.getByText(name, { selector: 'summary' }))
+      expect(d.open, name).toBe(true)
+    }
+  })
+
+  it('the settings are closed below 700 pixels and open above', () => {
+    const was = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    try {
+      open()
+      const panel = screen.getByRole('form', { hidden: true }).closest('details')!
+      expect(panel.open).toBe(false)
+      expect(panel.querySelector('summary')!.textContent).toContain('Edit settings')
+      fireEvent.click(panel.querySelector('summary')!)
+      expect(panel.open).toBe(true)
+      for (const label of ['Start amount (RMB)', 'Monthly addition (RMB)', /Yearly rate/, 'Years']) expect(panel.contains(screen.getByLabelText(label))).toBe(true)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: was, configurable: true })
+    }
+    cleanup()
+    open()
+    expect(screen.getByRole('form').closest('details')!.open).toBe(true)
   })
 })

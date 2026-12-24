@@ -30,7 +30,7 @@ describe('frame', () => {
 
   it('shows the date line on the heatmap and the simulator, and not on the compound screen', () => {
     render(<App snapshot={snapshot} />)
-    for (const tab of ['Heatmap', 'Strategy simulator']) {
+    for (const tab of ['Heatmap', 'Simulator']) {
       open(tab)
       const text = screen.getByTestId('data-date').textContent!
       expect(text).toContain('US market close')
@@ -44,7 +44,7 @@ describe('frame', () => {
 
   it('names all four sources on the heatmap and the simulator, and not on the compound screen', () => {
     render(<App snapshot={snapshot} />)
-    for (const tab of ['Heatmap', 'Strategy simulator']) {
+    for (const tab of ['Heatmap', 'Simulator']) {
       open(tab)
       const text = screen.getByTestId('sources').textContent!
       for (const name of ['Yahoo Finance chart feed', 'State Street SPY holdings', 'datasets/s-and-p-500-companies', 'Frankfurter']) expect(text).toContain(name)
@@ -59,7 +59,7 @@ describe('frame', () => {
     expect(NOTE).toBe('Based on past data. Not investment advice. Past results do not predict future results.')
     expect(CALC_NOTE).toBe('This is arithmetic on the numbers you entered. It is not a forecast and not investment advice.')
     render(<App snapshot={snapshot} />)
-    for (const [tab, note] of [['Heatmap', NOTE], ['Strategy simulator', NOTE], ['Compound interest', CALC_NOTE]] as const) {
+    for (const [tab, note] of [['Heatmap', NOTE], ['Simulator', NOTE], ['Compound interest', CALC_NOTE]] as const) {
       open(tab)
       expect(screen.getByTestId('note').textContent).toBe(note)
       expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1)
@@ -137,7 +137,7 @@ describe('R1 follow-ups', () => {
     const section = container.querySelector('section.heatmap')!
     expect(section.contains(screen.getByTestId('note'))).toBe(true)
     expect(section.querySelector('[data-testid="details"]')!.compareDocumentPosition(screen.getByTestId('note')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    open('Strategy simulator')
+    open('Simulator')
     expect(container.querySelector('main')!.contains(screen.getByTestId('note'))).toBe(true)
   })
 })

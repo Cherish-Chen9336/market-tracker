@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App, NOTE } from '../src/App.tsx'
 import { alignMarket, simulate, type StrategyResult } from '../src/calc/index.ts'
 import { formatAxis, formatPct, formatPctSigned, formatRmb, formatRmbPlain, formatRmbSigned, formatUsd } from '../src/format.ts'
-import { LIMITS } from '../src/simulator/SimulatorScreen.tsx'
+import { LIMITS, LIMITS_LINE } from '../src/simulator/SimulatorScreen.tsx'
 import { SIM_CHART_LABEL } from '../src/simulator/SimulatorChart.tsx'
 import { simulatorOption } from '../src/simulator/chartOption.ts'
 import { STRATEGIES, defaultStartDate, readMoney, readNumber, runSimulation } from '../src/simulator/model.ts'
@@ -19,7 +19,7 @@ afterEach(cleanup)
 
 const open = (snapshot: Snapshot) => {
   render(<App snapshot={snapshot} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Strategy simulator' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Simulator' }))
 }
 const chart = () => JSON.parse(screen.getByTestId('sim-chart').textContent!) as { series: { name: string; type: string; data: [string, number][] }[] }
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
@@ -128,9 +128,9 @@ describe('changing an input updates the chart and the table', () => {
       ['Amount (RMB)', '50000'],
       ['Start date', '2021-02-01'],
       ['Index', 'price'],
-      [/spread the purchases over/, '12'],
-      [/dip size/, '5'],
-      [/number of parts/, '2'],
+      [/Spread the purchases over/, '12'],
+      [/Dip size/, '5'],
+      [/Number of parts/, '2'],
     ]
     for (const [label, value] of changes) {
       type(label, value)
@@ -153,12 +153,12 @@ describe('bad input gives a clear message, never a number', () => {
     ['no start date', 'Start date', '', /Enter a start date/],
     ['start before the data', 'Start date', '1999-01-01', /outside the data/],
     ['start after the data', 'Start date', '2030-01-01', /outside the data/],
-    ['empty dip size', /dip size/, '', /Enter the dip size/],
-    ['zero dip size', /dip size/, '0', /above 0%/],
-    ['100% dip size', /dip size/, '100', /below 100%/],
-    ['no parts', /number of parts/, '0', /whole number from 1 to 100/],
-    ['half a part', /number of parts/, '2.5', /whole number/],
-    ['far too many parts', /number of parts/, '100000', /whole number from 1 to 100/],
+    ['empty dip size', /Dip size/, '', /Enter the dip size/],
+    ['zero dip size', /Dip size/, '0', /above 0%/],
+    ['100% dip size', /Dip size/, '100', /below 100%/],
+    ['no parts', /Number of parts/, '0', /whole number from 1 to 100/],
+    ['half a part', /Number of parts/, '2.5', /whole number/],
+    ['far too many parts', /Number of parts/, '100000', /whole number from 1 to 100/],
   ]
   for (const [name, label, value, message] of cases) {
     it(name, () => {
@@ -174,7 +174,7 @@ describe('bad input gives a clear message, never a number', () => {
   it('a 36-month window that does not fit in the data', () => {
     open(doubled())
     type('Start date', '2022-03-01')
-    type(/spread the purchases over/, '36')
+    type(/Spread the purchases over/, '36')
     expect(screen.getByTestId('sim-message').textContent).toMatch(/data ends before/)
     expect(screen.queryByTestId('sim-table')).toBeNull()
   })
@@ -200,6 +200,14 @@ describe('what the screen says besides the numbers', () => {
     for (const l of LIMITS) expect(limits).toContain(l)
     for (const word of ['taxes', 'fees', 'Inflation', 'waiting to be invested earns nothing', 'reference rates', 'foreign-exchange quota', 'hypothetical', 'does not predict the future'])
       expect(limits).toContain(word)
+    // The one-line version of every limit is in sight (not inside any disclosure) and comes right after the cards.
+    const line = screen.getByTestId('sim-limits-line')
+    expect(line.closest('details')).toBeNull()
+    expect(line.textContent).toBe(LIMITS_LINE)
+    expect(screen.getByTestId('sim-cards').nextElementSibling).toBe(line)
+    for (const word of ['taxes', 'fees', 'inflation', 'waiting cash', 'reference exchange rates', 'foreign-exchange quota', 'hypothetical', 'one past period'])
+      expect(line.textContent).toContain(word)
+    expect(screen.getByTestId('sim-limits').closest('details')!.open).toBe(false)
     expect(screen.getByTestId('note').textContent).toBe(NOTE)
     const text = screen.getByRole('main').textContent!
     expect(text).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow|forecast(?!\b)/i)
@@ -346,5 +354,110 @@ describe('sub-cent amounts and axis labels', () => {
     expect(formatAxis(0)).toBe('0')
     const ticks = [100000, 100020, 100040, 100060]
     expect(new Set(ticks.map(formatAxis)).size).toBe(ticks.length)
+  })
+})
+
+describe('R3: cards, disclosures and the settings fold', () => {
+  const card = (key: string, part: 'final' | 'gain' | 'rate') => screen.getByTestId(`card-${key}-${part}`).textContent
+  const scenarios: [string, () => Snapshot, string, 'total' | 'price'][] = [
+    ['A (flat)', flat, '2022-01-03', 'total'],
+    ['B (doubled)', doubled, '2022-01-03', 'total'],
+    ['C (wobble)', wobble, '2021-01-04', 'price'],
+  ]
+  for (const [name, make, start, mode] of scenarios) {
+    it(`each card's figures equal the "Compare all figures" table and the engine: ${name}`, () => {
+      open(make())
+      type('Start date', start)
+      type('Index', mode)
+      const days = alignMarket(make().index.map((r) => ({ date: r.date, level: mode === 'total' ? r.level : r.priceLevel, priceLevel: r.priceLevel })), make().fx)
+      const engine = simulate(days, start, 100000)
+      for (const s of STRATEGIES) {
+        const r = engine[s.key]
+        expect(card(s.key, 'final')).toBe(cell(s.key, 'Final value'))
+        expect(card(s.key, 'gain')).toBe(cell(s.key, 'Gain or loss'))
+        expect(card(s.key, 'rate')).toBe(cell(s.key, 'Yearly rate'))
+        expect(card(s.key, 'final')).toBe(formatRmb(r.finalValue))
+        expect(card(s.key, 'gain')).toBe(formatRmbSigned(r.gain))
+        expect(card(s.key, 'rate')).toBe(r.yearlyRate === null ? 'n/a (no time passed)' : formatPctSigned(r.yearlyRate))
+      }
+    })
+  }
+
+  it('shows three cards in the fixed order, each naming its line pattern, with no ranking words', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    const cards = screen.getByTestId('sim-cards')
+    expect(cards.closest('details')).toBeNull()
+    const text = [...cards.querySelectorAll('.strategy-card')].map((c) => c.textContent!)
+    expect(text).toHaveLength(3)
+    expect(text.map((t) => t.split('(')[0].trim())).toEqual(STRATEGIES.map((s) => s.name))
+    expect(text[0]).toContain('solid line')
+    expect(text[1]).toContain('dashed line')
+    expect(text[2]).toContain('dotted line')
+    expect(cards.textContent).not.toMatch(/\bbest\b|\bwinner\b|rank|you should|will grow/i)
+  })
+
+  it('with bad input there is no card and no chart, and the limits line stays', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    type('Amount (RMB)', 'abc')
+    expect(screen.queryByTestId('sim-cards')).toBeNull()
+    expect(screen.queryByTestId('sim-chart')).toBeNull()
+    expect(screen.queryByTestId('card-lumpSum-final')).toBeNull()
+    expect(screen.getByTestId('sim-limits-line').closest('details')).toBeNull()
+  })
+
+  it('keeps the tables and long text behind closed disclosures, with the plan\'s names', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    for (const name of ['Compare all figures', 'In words', 'Purchases', 'Limits', 'Learn more: how it works']) {
+      const d = screen.getByText(name, { selector: 'summary' }).closest('details')!
+      expect(d.open, name).toBe(false)
+      fireEvent.click(screen.getByText(name, { selector: 'summary' }))
+      expect(d.open, name).toBe(true)
+    }
+    expect(screen.getByTestId('sim-table').closest('details')).toBeTruthy()
+    expect(screen.getByTestId('sim-range').closest('details')).toBeTruthy()
+    // the heading says the results run to the market close and is not inside a disclosure
+    expect(screen.getByTestId('sim-asof').closest('details')).toBeNull()
+    expect(screen.getByTestId('sim-asof').textContent).toMatch(/US market close.*not live.*dividends reinvested/)
+  })
+
+  const atWidth = (width: number, run: () => void) => {
+    const was = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+    try {
+      run()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: was, configurable: true })
+    }
+  }
+
+  it('the settings are closed below 700 pixels and open above, and every field can be reached after opening', () => {
+    atWidth(390, () => {
+      open(doubled())
+      const panel = screen.getByRole('form', { hidden: true }).closest('details')!
+      expect(panel.open).toBe(false)
+      expect(panel.querySelector('summary')!.textContent).toContain('Edit settings')
+      fireEvent.click(panel.querySelector('summary')!)
+      expect(panel.open).toBe(true)
+      for (const label of ['Amount (RMB)', 'Start date', 'Index', /Spread the purchases over/, /Dip size/, /Number of parts/]) {
+        const field = screen.getByLabelText(label) as HTMLElement
+        expect(field.tabIndex, String(label)).toBeGreaterThanOrEqual(0)
+        expect(panel.contains(field)).toBe(true)
+      }
+      cleanup()
+    })
+    atWidth(1024, () => {
+      open(doubled())
+      expect(screen.getByRole('form').closest('details')!.open).toBe(true)
+    })
+  })
+
+  it('the largest allowed amount still shows every card figure', () => {
+    open(doubled())
+    type('Start date', '2022-01-03')
+    type('Amount (RMB)', '1000000000000')
+    expect(card('lumpSum', 'final')).toBe('3,000,000,000,000.00 RMB')
   })
 })

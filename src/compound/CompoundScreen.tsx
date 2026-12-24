@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { EChart } from '../charts/EChart.tsx'
 import { formatRmb, formatRmbSigned } from '../format.ts'
+import { Card } from '../ui/Card.tsx'
+import { Disclosure } from '../ui/Disclosure.tsx'
+import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { COMPOUND_DEFAULTS, compoundOption, runCompound, yearRows, type CompoundInputs } from './model.ts'
 
 export const COMPOUND_LIMITS = [
@@ -13,7 +16,10 @@ export const COMPOUND_LIMITS = [
 export const COMPOUND_CHART_LABEL =
   'Line chart of the money paid in, the balance and the interest (a loss when it is below zero) month by month over the years. The table below lists the end of each year and of the final part-year, not every month.'
 
-export function CompoundScreen() {
+/** The complete list of limits on one line, kept in sight directly under the cards. The full sentences are in "Learn more: how to read this". */
+export const COMPOUND_LIMITS_LINE = 'Same rate every month · no taxes, fees or inflation · arithmetic on the numbers typed, not a forecast.'
+
+export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
   const [input, setInput] = useState<CompoundInputs>(COMPOUND_DEFAULTS)
   const set = (key: keyof CompoundInputs, value: string) => setInput((cur) => ({ ...cur, [key]: value }))
   const result = useMemo(() => runCompound(input), [input])
@@ -21,98 +27,108 @@ export function CompoundScreen() {
   const compact = typeof window !== 'undefined' && window.innerWidth < 700
   const yearly = result.ok ? yearRows(result.output) : []
 
-  return (
-    <section className="compound" aria-label="Compound interest">
+  const limitsLine = (
+    <p className="limits-line" data-testid="compound-limits-line">
+      {COMPOUND_LIMITS_LINE}
+    </p>
+  )
+  const howToRead = (
+    <Disclosure summary="Learn more: how to read this">
       <p className="explain">Interest is paid on the interest you already earned. Type four numbers to see how an amount grows. All money is in RMB.</p>
-      <form className="inputs" onSubmit={(e) => e.preventDefault()} aria-label="Compound interest settings">
-        <label>
-          Start amount (RMB)
-          <input type="text" inputMode="decimal" value={input.start} onChange={(e) => set('start', e.target.value)} />
-        </label>
-        <label>
-          Monthly addition (RMB)
-          <input type="text" inputMode="decimal" value={input.monthly} onChange={(e) => set('monthly', e.target.value)} />
-        </label>
-        <label>
-          Yearly rate (%, can be negative)
-          <input type="text" inputMode="decimal" value={input.ratePercent} onChange={(e) => set('ratePercent', e.target.value)} />
-        </label>
-        <label>
-          Years
-          <input type="text" inputMode="decimal" value={input.years} onChange={(e) => set('years', e.target.value)} />
-        </label>
-      </form>
-
-      {result.ok && option ? (
-        <div data-testid="compound-results">
-          <table className="results" data-testid="compound-table">
-            <caption>
-              After {result.output.years} year{result.output.years === 1 ? '' : 's'} at {+(result.output.yearlyRate * 100).toFixed(6)}% a year
-            </caption>
-            <tbody>
-              <tr>
-                <th scope="row">Final balance</th>
-                <td data-testid="compound-final">{formatRmb(result.output.result.finalBalance)}</td>
-              </tr>
-              <tr>
-                <th scope="row">Money paid in</th>
-                <td data-testid="compound-paid">{formatRmb(result.output.result.paidIn)}</td>
-              </tr>
-              <tr>
-                <th scope="row">Interest earned (negative = lost)</th>
-                <td data-testid="compound-interest">{formatRmbSigned(result.output.result.interest)}</td>
-              </tr>
-            </tbody>
-          </table>
-          <EChart
-            option={option}
-            height={compact ? 300 : 360}
-            testId="compound-chart"
-            label={COMPOUND_CHART_LABEL}
-          />
-          <details>
-            <summary>Year by year</summary>
-            <div className="scroll">
-              <table data-testid="compound-years">
-                <thead>
-                  <tr>
-                    <th scope="col">Year</th>
-                    <th scope="col">Paid in</th>
-                    <th scope="col">Interest</th>
-                    <th scope="col">Balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {yearly.map(({ label, row }) => (
-                    <tr key={row.month}>
-                      <td>{label}</td>
-                      <td>{formatRmb(row.paidIn)}</td>
-                      <td>{formatRmbSigned(row.interest)}</td>
-                      <td>{formatRmb(row.balance)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </div>
-      ) : (
-        !result.ok && (
-          <p className="problem" role="alert" data-testid="compound-message">
-            {result.message}
-          </p>
-        )
-      )}
-
-      <div className="limits" data-testid="compound-limits">
-        <h3>How to read this</h3>
+      <div data-testid="compound-limits">
         <ul>
           {COMPOUND_LIMITS.map((l) => (
             <li key={l}>{l}</li>
           ))}
         </ul>
       </div>
+    </Disclosure>
+  )
+
+  return (
+    <section className="compound screen-grid" aria-label="Compound interest">
+      <SettingsPanel brief={`${input.start.trim()} RMB start · ${input.monthly.trim()} a month · ${input.ratePercent.trim()}% · ${input.years.trim()} years`}>
+        <form className="inputs" onSubmit={(e) => e.preventDefault()} aria-label="Compound interest settings">
+          <fieldset>
+            <legend>Settings</legend>
+            <label>
+              Start amount (RMB)
+              <input type="text" inputMode="decimal" value={input.start} onChange={(e) => set('start', e.target.value)} />
+            </label>
+            <label>
+              Monthly addition (RMB)
+              <input type="text" inputMode="decimal" value={input.monthly} onChange={(e) => set('monthly', e.target.value)} />
+            </label>
+            <label>
+              Yearly rate (%, can be negative)
+              <input type="text" inputMode="decimal" value={input.ratePercent} onChange={(e) => set('ratePercent', e.target.value)} />
+            </label>
+            <label>
+              Years
+              <input type="text" inputMode="decimal" value={input.years} onChange={(e) => set('years', e.target.value)} />
+            </label>
+          </fieldset>
+        </form>
+      </SettingsPanel>
+
+      <div className="results-col">
+        {result.ok && option ? (
+          <div data-testid="compound-results">
+            <h3 className="result-title" data-testid="compound-heading">
+              After {result.output.years} year{result.output.years === 1 ? '' : 's'} at {+(result.output.yearlyRate * 100).toFixed(6)}% a year
+            </h3>
+            <div className="cards" data-testid="compound-cards">
+              <Card label="Final balance" value={<span data-testid="compound-final">{formatRmb(result.output.result.finalBalance)}</span>} />
+              <Card label="Money paid in" value={<span data-testid="compound-paid">{formatRmb(result.output.result.paidIn)}</span>} />
+              <Card
+                label="Interest earned (negative = lost)"
+                value={<span data-testid="compound-interest">{formatRmbSigned(result.output.result.interest)}</span>}
+              />
+            </div>
+            {limitsLine}
+            <h3 className="chart-title">Money paid in, balance and interest over the years</h3>
+            <EChart option={option} height={compact ? 300 : 360} testId="compound-chart" label={COMPOUND_CHART_LABEL} />
+            <div className="stack">
+              <Disclosure summary="Year by year">
+                <div className="scroll">
+                  <table data-testid="compound-years">
+                    <thead>
+                      <tr>
+                        <th scope="col">Year</th>
+                        <th scope="col">Paid in</th>
+                        <th scope="col">Interest</th>
+                        <th scope="col">Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {yearly.map(({ label, row }) => (
+                        <tr key={row.month}>
+                          <td>{label}</td>
+                          <td>{formatRmb(row.paidIn)}</td>
+                          <td>{formatRmbSigned(row.interest)}</td>
+                          <td>{formatRmb(row.balance)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Disclosure>
+              {howToRead}
+            </div>
+          </div>
+        ) : (
+          !result.ok && (
+            <>
+              <p className="problem" role="alert" data-testid="compound-message">
+                {result.message}
+              </p>
+              {limitsLine}
+              <div className="stack">{howToRead}</div>
+            </>
+          )
+        )}
+        {noteSlot}
+      </div>
     </section>
   )
 }
-

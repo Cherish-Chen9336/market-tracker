@@ -12,7 +12,7 @@ export const CALC_NOTE = 'This is arithmetic on the numbers you entered. It is n
 
 export const SCREENS = [
   { id: 'heatmap', label: 'Heatmap', title: 'S&P 500 heatmap' },
-  { id: 'simulator', label: 'Strategy simulator', title: 'Strategy simulator' },
+  { id: 'simulator', label: 'Simulator', title: 'Strategy simulator' },
   { id: 'calculator', label: 'Compound interest', title: 'Compound interest calculator' },
 ] as const
 
@@ -92,17 +92,17 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
       <main>
         <h2 className="sr-only">{screen.title}</h2>
         {active === 'calculator' ? (
-          <CompoundScreen />
+          <CompoundScreen noteSlot={noteBar} />
         ) : snapshot ? (
           active === 'heatmap' ? (
             <HeatmapScreen snapshot={snapshot} noteSlot={noteBar} />
           ) : (
-            <SimulatorScreen snapshot={snapshot} />
+            <SimulatorScreen snapshot={snapshot} noteSlot={noteBar} />
           )
         ) : (
           <p>No data loaded. Run the data refresh, then build the page again.</p>
         )}
-        {!(active === 'heatmap' && snapshot) && noteBar}
+        {!snapshot && active !== 'calculator' && noteBar}
         {usesMarketData && (
           <p className="sources" data-testid="sources">
             {SOURCES}

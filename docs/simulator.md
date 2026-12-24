@@ -1,10 +1,14 @@
-# Strategy simulator and compound interest screens
+# Simulator and compound interest screens
 
 Both screens only show numbers that come from `src/calc/` (rules and worked examples in
 `docs/calculations.md`); they never do money maths themselves. Their job is to read the input,
 call the engine, and show the answer, or, when the input is wrong, a plain message and no number.
 
-## Strategy simulator
+## Simulator (tab "Simulator")
+
+- **Layout:** a settings panel at the left (three groups: Settings, Dollar-cost averaging, Buying dips), the results at the right. Below 700 pixels the panel sits above the results and is folded into one line, "Edit settings · amount · from date", closed at first so the results come first.
+- **First on screen:** the heading (amount, period, index), a grey line saying the results run to the US market close of the last data day, not live, and which index level is used; three figures in one quiet row (final value, gain or loss, yearly rate for each strategy, always in the same order, each with its line pattern: solid, dashed, dotted); directly under them the one-line list of every limit; then one chart without a box.
+- **Behind a click:** "Compare all figures" (the nine-row table), "In words", "Purchases", "Limits" (the seven full sentences) and "Learn more: how it works" (the intro and hint sentences, word for word).
 
 - **Data:** the `index` and `fx` lists of the embedded snapshot (`src/simulator/model.ts`
   joins them with `alignMarket`). Nothing is downloaded by the page.
@@ -13,7 +17,7 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
   February), index (S&P 500 with dividends reinvested by default, or price change only),
   dollar-cost-averaging window (whole period by default, 12 or 36 months), dip size (default 10%) and
   number of parts (default 4, at most 100).
-- **Output:** one line chart (ECharts) of each account's RMB value, a marker on each line where it bought (same-day purchases share one marker with a tooltip), all three
+- **Output (all of this is on the screen; some of it behind the disclosures above):** one line chart (ECharts) of each account's RMB value, a marker on each line where it bought (same-day purchases share one marker with a tooltip), all three
   lines starting at the same amount; a results table (final value, gain, yearly rate, deepest fall,
   money invested, cash left, final value in US dollars, the value if the exchange rate had stayed at its
   start value, and the exchange-rate effect); every purchase per strategy (date, RMB spent, rate, index
@@ -38,16 +42,17 @@ call the engine, and show the answer, or, when the input is wrong, a plain messa
 - **Number input is strict:** decimals use a dot; commas are accepted only as thousands groups of exactly
   3 digits (1,000.50 is fine, 7,5 is refused); spaces inside a number are refused. RMB amounts take at most
   2 decimals and at most 1,000,000,000,000 RMB. A bad field gives a message instead of a number.
-- **Output:** a results table (final balance, money paid in, interest earned, shown as negative when lost),
+- **Layout:** the same settings panel and "Edit settings" fold as the simulator; three figures in one row, then the one-line limits (same rate every month, no taxes, fees or inflation, arithmetic on the numbers typed, not a forecast), the chart, and the disclosures "Year by year" and "Learn more: how to read this" (the intro sentence and the four full sentences).
+- **Output:** three figures (final balance, money paid in, interest earned, shown as negative when lost),
   one line chart with three separate lines that are not stacked (money paid in, balance, and interest
   earned; with a negative rate the interest line is named "Interest (loss)" and runs below zero), and a
   collapsible "Year by year" table (paid in, interest, balance) with one row per full year plus, when the
   run does not end on a year, a final partial row such as "Year 2 (6 months)".
 - **Method:** the rate is divided by 12 and applied monthly; additions are made at the end of each month.
   A result too large to be a number gives a message.
-- **Note:** the screen shows its own note under "How to read this": "This is arithmetic on the numbers you
-  typed. It is not a forecast and not advice." It appears once, in that list; the intro sentence above the
-  inputs does not repeat it.
+- **Note:** the screen shows its own note in the note bar. The full sentence "This is arithmetic on the
+  numbers you typed. It is not a forecast and not advice." is the last item of the list in "Learn more: how
+  to read this"; the intro sentence does not repeat it.
 
 ## Tests
 

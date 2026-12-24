@@ -2,6 +2,11 @@ import { formatAxis, formatRmb } from '../format.ts'
 import { STRATEGIES, type SimOutput } from './model.ts'
 
 export const LINE_COLOURS = ['#1b5fbf', '#d9730d', '#7b3fb5'] as const
+/** Line patterns told apart without colour: solid, dashed, dotted (as the screen's cards show them). */
+export const LINE_PATTERN_NAMES = ['solid', 'dashed', 'dotted'] as const
+export const LINE_DASHES = ['', '7 4', '1.5 4'] as const
+const GRID_LINE = '#e6e8ec'
+const TEXT = '#4a5260'
 const SYMBOLS = ['circle', 'diamond', 'triangle'] as const
 
 /** One line chart: each strategy's account value in RMB over time. Purchase markers belong to their line (hide the line, the markers go too). All lines start at the start amount. */
@@ -23,7 +28,7 @@ export function simulatorOption(output: SimOutput) {
       name: s.name,
       type: 'line' as const,
       showSymbol: false,
-      lineStyle: { width: 2, color: LINE_COLOURS[i], type: i === 0 ? ('solid' as const) : i === 1 ? ('dashed' as const) : ('dotted' as const) },
+      lineStyle: { width: 2, color: LINE_COLOURS[i], type: LINE_PATTERN_NAMES[i] },
       itemStyle: { color: LINE_COLOURS[i] },
       data: r.ledger.map((row) => [row.date, row.valueRmb]),
       markPoint: {
@@ -39,14 +44,22 @@ export function simulatorOption(output: SimOutput) {
   return {
     animation: false,
     color: [...LINE_COLOURS],
-    grid: { left: 64, right: 16, top: 48, bottom: 32 },
-    legend: { top: 0, data: STRATEGIES.map((s) => s.name) },
+    textStyle: { fontSize: 12, color: TEXT },
+    grid: { left: 64, right: 16, top: 64, bottom: 28 },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: TEXT }, data: STRATEGIES.map((s) => s.name) },
     tooltip: {
       trigger: 'axis' as const,
       valueFormatter: (v: unknown) => (typeof v === 'number' ? formatRmb(v) : String(v)),
     },
-    xAxis: { type: 'time' as const },
-    yAxis: { type: 'value' as const, scale: true, name: 'RMB', axisLabel: { formatter: (v: number) => formatAxis(v) } },
+    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
+    yAxis: {
+      type: 'value' as const,
+      scale: true,
+      name: 'RMB',
+      nameTextStyle: { align: 'left' as const },
+      axisLabel: { formatter: (v: number) => formatAxis(v) },
+      splitLine: { lineStyle: { color: GRID_LINE, width: 1 } },
+    },
     series,
   }
 }
