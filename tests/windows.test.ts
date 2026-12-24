@@ -257,3 +257,82 @@ describe('E11e the table "The same period with other dip plans"', () => {
     expect(tiny.find((r) => r.key === 'lumpSum')!.result).not.toBeNull()
   })
 })
+
+describe('step 6.3 fix round', () => {
+  const days = stepped('2020-01-01', '2022-12-30', { '2020-04-01': 90, '2020-09-01': 120, '2021-03-01': 100, '2021-11-01': 80 }, 100)
+
+  it('a weekend start: the plans table schedules monthly buying like the headline (entered day of the month)', () => {
+    // Saturday 2020-02-29: the start day is Monday 2020-03-02, but the monthly day stays the 29th (30 March, not 2 April).
+    const entered = '2020-02-29'
+    const headline = dollarCostAveraging(days, entered, AMOUNT, { windowMonths: 12 })
+    const row = comparePlans(days, entered, AMOUNT, { windowMonths: 12, dip: EQUAL, high: 'start' }).find((r) => r.key === 'monthly')!.result!
+    expect(row.purchases.map((p) => p.date)).toEqual(headline.purchases.map((p) => p.date))
+    expect(row.finalValue).toBe(headline.finalValue)
+    expect(headline.purchases[0].date).toBe('2020-03-02')
+    expect(headline.purchases[1].date).toBe('2020-03-30')
+    // Run from the resolved day the schedule is different (the second purchase on 2 April): the fault this guards against.
+    const fromResolved = dollarCostAveraging(days, '2020-03-02', AMOUNT, { windowMonths: 12 })
+    expect(fromResolved.purchases[1].date).toBe('2020-04-02')
+    expect(fromResolved.finalValue).not.toBe(headline.finalValue)
+  })
+
+  it('E11e hand-worked preset example: the figures of the document', () => {
+    const d = fromLevels(['2022-01-03', '2022-01-04', '2022-01-05', '2022-01-06'], [100, 94, 94, 100])
+    const rows = comparePlans(d, '2022-01-03', AMOUNT, { windowMonths: null, dip: { kind: 'simple', parts: 4, dip: 0.1 }, high: 'start' })
+    const get = (k: string) => rows.find((r) => r.key === k)!.result!
+    const figures = (k: string) => [get(k).finalValue, get(k).cashLeft, get(k).purchases.filter((p) => p.rmb > 0).length]
+    expect(figures('lumpSum')).toEqual([100_000, 0, 1])
+    expect(figures('monthly')).toEqual([100_000, 0, 1])
+    expect(figures('screenPlan')).toEqual([100_000, 100_000, 0])
+    expect(figures('simple10x4')).toEqual([100_000, 100_000, 0])
+    expect(figures('equalAgain')).toEqual([101_276.59574468, 80_000, 1])
+    expect(figures('equalOnce')).toEqual([101_276.59574468, 80_000, 1])
+    expect(figures('growingAgain')).toEqual([100_638.29787234, 90_000, 1])
+    expect(figures('growingOnce')).toEqual([100_638.29787234, 90_000, 1])
+    expect(figures('equalOnceHalf')).toEqual([100_638.29787234, 40_000, 2])
+    expect(get('equalOnceHalf').purchases.map((p) => [p.date, p.rmb])).toEqual([['2022-01-03', 50_000], ['2022-01-05', 10_000]])
+  })
+
+  it('one cent per purchase: every window is checked, and the whole set fails with the engine message', () => {
+    const SIMPLE1: DipPlanSpec = { kind: 'simple', parts: 1, dip: 0.1 }
+    // 0.01 RMB, one part: fine as a headline on a one-month run, but a one-year window buys monthly more than once.
+    expect(() => dollarCostAveraging(days.slice(0, 3), days[0].date, 0.01, { windowMonths: null })).not.toThrow()
+    expectCode(() => simulateWindows(days, 1, 0.01, { dca: { windowMonths: null }, dip: SIMPLE1 }), 'invalid-input')
+    expect(() => simulateWindows(days, 1, 0.01, { dca: { windowMonths: null }, dip: SIMPLE1 })).toThrow(/at least 0\.01 RMB/)
+    // 0.12 RMB covers 12 monthly purchases of one year-long windows only if every window has at most 12.
+    expect(() => simulateWindows(days, 1, 0.12, { dca: { windowMonths: 12 }, dip: SIMPLE1 })).not.toThrow()
+    expectCode(() => simulateWindows(days, 1, 0.11, { dca: { windowMonths: 12 }, dip: SIMPLE1 }), 'invalid-input')
+    // The Simple plan's own part count counts too: 0.03 RMB cannot fund 4 parts, with a single monthly purchase.
+    expectCode(() => simulateWindows(days, 1, 0.03, { dca: { windowMonths: 1 }, dip: { kind: 'simple', parts: 4, dip: 0.1 } }), 'invalid-input')
+  })
+
+  it('one cent per purchase in the plans table: monthly and Simple 10% x 4 show the message, the other rows stay', () => {
+    const rows = comparePlans(days, '2020-01-01', 0.03, { windowMonths: 12, dip: { kind: 'simple', parts: 1, dip: 0.1 }, high: 'start' })
+    const get = (k: string) => rows.find((r) => r.key === k)!
+    expect(get('monthly').result).toBeNull()
+    expect(get('monthly').message).toMatch(/at least 0\.01 RMB/)
+    expect(get('simple10x4').result).toBeNull()
+    expect(get('simple10x4').message).toMatch(/at least 0\.01 RMB/)
+    expect(get('lumpSum').result).not.toBeNull()
+    // Exactly four cents is enough for four parts.
+    expect(comparePlans(days, '2020-01-01', 0.04, { windowMonths: null, dip: EQUAL, high: 'start' }).find((r) => r.key === 'simple10x4')!.result).not.toBeNull()
+    // The screen's own Simple plan row follows the same rule.
+    const own = comparePlans(days, '2020-01-01', 0.03, { windowMonths: null, dip: { kind: 'simple', parts: 4, dip: 0.1 }, high: 'start' })
+    expect(own.find((r) => r.key === 'screenPlan')!.result).toBeNull()
+  })
+
+  it('an oversized length (a target year past 9999) fits no window and counts no separate period; no wrong text comparison', () => {
+    const dates = weekdays('2016-12-09', '2026-12-23')
+    const d = fromLevels(dates, dates.map(() => 100))
+    expect(windowSpans(d, 9_990)).toEqual([])
+    expect(windowSpans(d, 100_000)).toEqual([])
+    expect(separateWindows(d, 9_990)).toBe(0)
+    expect(separateWindows(d, 100_000)).toBe(0)
+    // Near the end of year 9999 a year past 9999 is still compared as a number.
+    const late = fromLevels(['9990-01-03', '9999-12-30'], [100, 100])
+    expect(windowSpans(late, 9)).toHaveLength(1)
+    expect(windowSpans(late, 10)).toHaveLength(0)
+    expect(separateWindows(late, 9)).toBe(1)
+    expect(separateWindows(late, 10)).toBe(0)
+  })
+})

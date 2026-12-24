@@ -173,6 +173,8 @@ export interface SimOutput {
   sim: Simulation
   amount: number
   startDay: IsoDate
+  /** The start date as typed (it may be a weekend): the plans table uses it so monthly buying runs on the same days as the headline. */
+  enteredStart: string
   endDay: IsoDate
   windowMonths: number | null
   /** Simple plan only (null for the Tiers plan). */
@@ -312,6 +314,7 @@ export function runSimulation(snapshot: Snapshot, input: SimInputs): { ok: true;
         sim,
         amount: amount.value,
         startDay: sim.lumpSum.startDate,
+        enteredStart: startText,
         endDay: sim.lumpSum.endDate,
         windowMonths,
         dipPercent,
@@ -385,7 +388,7 @@ export function planLabel(key: PlanKey, output: SimOutput): string {
     case 'screenPlan':
       return `Buying dips as set here (${output.dipPlan === 'simple' ? 'Simple plan' : 'Tiers plan'})`
     case 'simple10x4':
-      return 'Simple: 10% × 4 parts'
+      return `Simple: 10% × 4 parts (${output.dips.high === 'rolling' ? 'high: last 252 days' : 'high: since the start'})`
     case 'equalAgain':
       return 'Equal tiers, buy again'
     case 'equalOnce':
@@ -401,7 +404,7 @@ export function planLabel(key: PlanKey, output: SimOutput): string {
 
 /** The plans table: each row is its own engine run on the screen's period, amount and index. */
 export function otherPlans(output: SimOutput): { key: PlanKey; label: string; row: PlanRow }[] {
-  const rows = comparePlans(output.days, output.startDay, output.amount, { windowMonths: output.windowMonths, dip: output.dipSpec, high: output.dips.high })
+  const rows = comparePlans(output.days, output.enteredStart, output.amount, { windowMonths: output.windowMonths, dip: output.dipSpec, high: output.dips.high })
   return rows.map((row) => ({ key: row.key, label: planLabel(row.key, output), row }))
 }
 
@@ -436,11 +439,13 @@ export function windowsView(output: SimOutput): { ok: true; view: WindowsView } 
 export function windowCountSentence(view: WindowsView): string {
   const n = view.summary.count
   const k = view.summary.buyDipsAboveLumpSum
+  if (n === 1) return `In this 1 five-year window, buying dips ended ${k === 1 ? 'above' : 'not above'} lump sum.`
   return `Of these ${n} overlapping five-year windows, buying dips ended above lump sum in ${k}.`
 }
 
 /** The caption: how little the many windows add. */
 export function windowCaption(view: WindowsView): string {
   const m = view.separate
+  if (view.summary.count === 1) return `Only 1 five-year window fits the data on this page (${view.first} to ${view.last}), so this is one start date.`
   return `These ${view.summary.count} windows overlap heavily. The data on this page (${view.first} to ${view.last}) contains only ${m} separate five-year period${m === 1 ? '' : 's'}.`
 }

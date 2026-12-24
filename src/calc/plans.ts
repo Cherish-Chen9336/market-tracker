@@ -5,6 +5,7 @@ import type { Day } from './market.ts'
 import { buyDips, dollarCostAveraging, lumpSum } from './strategies.ts'
 import {
   buyDipTiers,
+  checkPurchasesFit,
   buyDipsWithSignals,
   EQUAL_TIERS,
   GROWING_TIERS,
@@ -61,7 +62,8 @@ export interface CompareSettings {
 
 /**
  * The nine plans of the table "The same period with other dip plans", each from its own engine run on the same data, start
- * day and amount. Rows that cannot run (for example an amount too small to cut into 100 parts) carry a message, never a number.
+ * date as entered (the engines move it to a trading day themselves, so monthly buying keeps the entered day of the month, as in the
+ * headline) and amount. Rows that cannot run (for example an amount too small to cut into 100 parts) carry a message, never a number.
  */
 export function comparePlans(days: Day[], startDate: IsoDate, amount: number, settings: CompareSettings): PlanRow[] {
   const preset = (tiers: Tier[], afterNewHigh: AfterNewHigh, startPercent: number): DipPlanSpec => ({
@@ -73,10 +75,20 @@ export function comparePlans(days: Day[], startDate: IsoDate, amount: number, se
   })
   const runs: Record<PlanKey, () => StrategyResult> = {
     lumpSum: () => lumpSum(days, startDate, amount),
-    monthly: () => dollarCostAveraging(days, startDate, amount, { windowMonths: settings.windowMonths }),
-    screenPlan: () => runDipPlan(days, startDate, amount, settings.dip),
-    // Simple 10% x 4, with the screen's "high": the same loop as `buyDips` (E10k), which has no other high.
-    simple10x4: () => buyDipsWithSignals(days, startDate, amount, { parts: 4, dip: 0.1, high: settings.high }),
+    monthly: () => {
+      const r = dollarCostAveraging(days, startDate, amount, { windowMonths: settings.windowMonths })
+      checkPurchasesFit(amount, r.purchases.length)
+      return r
+    },
+    screenPlan: () => {
+      if (settings.dip.kind === 'simple') checkPurchasesFit(amount, settings.dip.parts)
+      return runDipPlan(days, startDate, amount, settings.dip)
+    },
+    // Simple 10% x 4, with the screen's "high": the same loop as `buyDips` (E10k), which has no other high. Four parts need 4 cents.
+    simple10x4: () => {
+      checkPurchasesFit(amount, 4)
+      return buyDipsWithSignals(days, startDate, amount, { parts: 4, dip: 0.1, high: settings.high })
+    },
     equalAgain: () => runDipPlan(days, startDate, amount, preset(EQUAL_TIERS, 'again', 0)),
     equalOnce: () => runDipPlan(days, startDate, amount, preset(EQUAL_TIERS, 'once', 0)),
     growingAgain: () => runDipPlan(days, startDate, amount, preset(GROWING_TIERS, 'again', 0)),

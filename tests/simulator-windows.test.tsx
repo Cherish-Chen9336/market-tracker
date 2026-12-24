@@ -4,7 +4,7 @@ import type { Snapshot } from '../scripts/types.ts'
 import { App } from '../src/App.tsx'
 import { alignMarket, buyDipTiers, buyDips, comparePlans, dollarCostAveraging, EQUAL_TIERS, GROWING_TIERS, lumpSum, simulateWindows, summariseWindows, windowSpans } from '../src/calc/index.ts'
 import { formatPct, formatPctSigned, formatRmb } from '../src/format.ts'
-import { DEFAULTS, runSimulation, windowCaption, windowCountSentence, windowsView, type SimInputs } from '../src/simulator/model.ts'
+import { DEFAULTS, otherPlans, planLabel, runSimulation, windowCaption, windowCountSentence, windowsView, type SimInputs } from '../src/simulator/model.ts'
 import { windowsLabel, windowsOption } from '../src/simulator/windowsChartOption.ts'
 import { flat, simSnapshot } from './fixtures/sim-snapshot.ts'
 
@@ -60,7 +60,7 @@ describe('"The same period with other dip plans"', () => {
       'Lump sum',
       'Monthly buying (the whole period)',
       'Buying dips as set here (Tiers plan)',
-      'Simple: 10% × 4 parts',
+      'Simple: 10% × 4 parts (high: since the start)',
       'Equal tiers, buy again',
       'Equal tiers, buy once',
       'Growing tiers, buy again',
@@ -248,5 +248,84 @@ describe('the model behind the two sections', () => {
     expect(rows[2].result!.finalValue).toBe(o.sim.buyDips.finalValue)
     expect(rows[1].result!.finalValue).toBe(o.sim.dollarCostAveraging.finalValue)
     expect(rows[0].result!.finalValue).toBe(o.sim.lumpSum.finalValue)
+  })
+})
+
+describe('step 6.3 fix round (screen)', () => {
+  it('a weekend start: the plans table monthly row buys on the same days and ends at the headline value', () => {
+    const snap = long()
+    const r = runSimulation(snap, input({ start: '2017-04-01' })) // a Saturday
+    if (!r.ok) throw new Error(r.message)
+    expect(r.output.startDay).toBe('2017-04-03')
+    expect(r.output.enteredStart).toBe('2017-04-01')
+    const row = otherPlans(r.output).find((p) => p.key === 'monthly')!.row.result!
+    expect(row.finalValue).toBe(r.output.sim.dollarCostAveraging.finalValue)
+    expect(row.purchases.map((p) => p.date)).toEqual(r.output.sim.dollarCostAveraging.purchases.map((p) => p.date))
+    expect(row.purchases[1].date).toBe('2017-05-01')
+    const own = otherPlans(r.output).find((p) => p.key === 'screenPlan')!.row.result!
+    expect(own.finalValue).toBe(r.output.sim.buyDips.finalValue)
+  })
+
+  it('one cent per purchase: the headline is valid, the windows show the message instead of numbers, the plans table keeps its other rows', async () => {
+    const snap = long()
+    open(snap)
+    fireEvent.click(screen.getByRole('button', { name: 'Simple' }))
+    type('Start date', '2024-12-30')
+    type('Amount (RMB)', '0.01')
+    type('Number of parts', '1')
+    expect(screen.getByTestId('card-lumpSum-final').textContent).toBe(formatRmb(0.01))
+    await openSection('Other start dates', 'windows-message')
+    expect(screen.getByTestId('windows-message').textContent).toMatch(/at least 0\.01 RMB/)
+    expect(screen.queryByTestId('windows-chart')).toBeNull()
+    expect(screen.queryByTestId('windows-summary')).toBeNull()
+    await openSection('The same period with other dip plans', 'plans-table')
+    expect(screen.getByTestId('plan-simple10x4').textContent).toMatch(/Not run: .*at least 0\.01 RMB/)
+    expect(screen.getByTestId('plan-simple10x4').querySelectorAll('td')).toHaveLength(1)
+    expect(screen.getByTestId('plan-lumpSum').querySelectorAll('td')).toHaveLength(6)
+  })
+
+  it('wording: the intro names the first trading day in the data; the plans note and the scroll boxes; the Simple row names its high', async () => {
+    open(long())
+    type('Start date', START)
+    await openSection('The same period with other dip plans', 'plans-table')
+    const hint = screen.getByTestId('plans-block').querySelector('p.hint')!.textContent!
+    expect(hint).toContain('The preset dip plans start with 0% invested, except the final preset, which starts with 50%.')
+    expect(hint).not.toMatch(/buy nothing on the start day/)
+    expect(hint).toMatch(/no taxes, fees or inflation/)
+    const boxes = [...screen.getByTestId('plans-block').querySelectorAll('.scroll-x')]
+    expect(boxes.map((b) => [b.getAttribute('role'), b.getAttribute('tabindex'), b.getAttribute('aria-label')])).toEqual([['region', '0', 'Plans table']])
+    await openSection('Other start dates', 'windows-block')
+    const intro = screen.getByTestId('windows-intro').textContent!
+    expect(intro).toMatch(/first trading day in the data of each calendar month/)
+    expect(intro).toContain('(the first is 2016-12-09)')
+    const sum = screen.getByTestId('windows-summary').closest('.scroll-x')!
+    expect([sum.getAttribute('role'), sum.getAttribute('tabindex'), sum.getAttribute('aria-label')]).toEqual(['region', '0', 'Summary table'])
+    const r = runSimulation(long(), input())
+    if (!r.ok) throw new Error(r.message)
+    expect(planLabel('simple10x4', r.output)).toBe('Simple: 10% × 4 parts (high: since the start)')
+    const rolling = runSimulation(long(), input({ high: 'rolling' }))
+    if (!rolling.ok) throw new Error(rolling.message)
+    expect(planLabel('simple10x4', rolling.output)).toBe('Simple: 10% × 4 parts (high: last 252 days)')
+  })
+
+  it('exactly one window: singular wording, no "overlapping", no overlap claim, and a visible marker on the one point', async () => {
+    const one = simSnapshot({ from: '2020-01-02', to: '2025-01-15', price: { '2021-06-01': 120, '2022-03-01': 90, '2023-06-01': 130 }, rates: {} })
+    open(one)
+    type('Start date', '2020-01-02')
+    await openSection('Other start dates', 'windows-block')
+    const text = screen.getByTestId('windows-block').textContent!
+    expect(windowSpans(daysOf(one), 5)).toHaveLength(1)
+    expect(text).toMatch(/In this 1 five-year window, buying dips ended (above|not above) lump sum\./)
+    expect(text).toContain('Only 1 five-year window fits the data on this page (2020-01-02 to 2025-01-15)')
+    expect(text).toContain('1 window here')
+    expect(text).toContain('Final value in RMB over 1 window of 5 years')
+    expect(text).not.toMatch(/overlap/i)
+    expect(text).not.toMatch(/1 windows|these 1 /i)
+    const chart = JSON.parse(screen.getByTestId('windows-chart').textContent!)
+    expect(chart.series.every((x: { showSymbol: boolean; symbolSize: number }) => x.showSymbol === true && x.symbolSize >= 6)).toBe(true)
+    expect(screen.getByTestId('windows-chart').getAttribute('data-label')).toMatch(/for the 1 five-year window, against the window's start date, 2020-01-02\./)
+    // Several windows keep the line chart without markers.
+    const many = windowsOption({ rows: [1, 2].map((i) => ({ span: { startDate: `2020-0${i}-01` }, lumpSum: { finalValue: 1 }, dollarCostAveraging: { finalValue: 1 }, buyDips: { finalValue: 1 } })) } as never)
+    expect(many.series.every((x) => x.showSymbol === false)).toBe(true)
   })
 })

@@ -536,7 +536,14 @@ All three strategies use the **same start and the same end**, the same amount an
   before it);
 - a dip signal on the window's last day buys nothing (outcome "data ended"), as in section 10, even if the next day in
   the full data would have been a purchase day;
-- dollar-cost averaging buys once a month from the window's first day until its last day (section 5, on the cut data);
+- dollar-cost averaging is section 5 run on the cut data, from the window's first trading day (that is the start date it
+  uses, so its day of the month is that day's): with the whole period it buys once a month until the last day of the
+  window; with the fixed 12 or 36 months it buys exactly that many times, and a window that cannot hold them is an error
+  (the screen then shows the message instead of numbers). Money still waiting after the last purchase stays in the index;
+- every run must also meet the one-cent rule of section 10 (**E10m**): the amount, in whole cents, must cover the most
+  purchases the run can make, which for dollar-cost averaging is its number of monthly purchases in that window, and for
+  the Simple dip plan also its number of parts. If any window fails it, the whole set fails with the engine's message and no
+  window shows a number;
 - the yearly rate, deepest fall and every other figure are those of section 3 for that cut run.
 
 Nothing is looked up from the later data, so a window's result never depends on what happened after its end.
@@ -556,8 +563,14 @@ amount, start day and index: lump sum; monthly buying with the screen's window; 
 Simple 10% x 4; Equal tiers (5/10/15/20/30, 20% each) buy again; Equal tiers buy once; Growing tiers
 (10/15/20/25/30) buy again; Growing tiers buy once; Equal tiers buy once with 50% bought on the start day. The preset rows
 use 0% on the start day except the last, and the screen's "the high" setting. A row whose settings cannot be run (for
-example an amount too small to cut into 100 parts) shows the engine's message instead of numbers. The row "the dip plan as
-set on the screen" equals the screen's own result exactly.
+example an amount too small to cut into 100 parts, or too small to give every purchase one cent: monthly buying needs one
+cent per monthly purchase, Simple 10% x 4 needs 4 cents) shows the engine's message instead of numbers. The row "the dip
+plan as set on the screen" equals the screen's own result exactly.
+
+**Start date.** Every row is run from the start date **as entered**; each engine moves it to the first trading day
+itself (section 1). Monthly buying keeps the entered day of the month (section 5), exactly as the headline does, so the
+plans table and the headline show the same purchase days and the same final value even when the entered date falls on a
+weekend. (A window, by contrast, starts on a trading day, so its day of the month is that trading day's.)
 
 All examples: amount 100,000, rate 7.0 flat, valuation level = price level, 1-year windows, whole-period monthly buying and
 the Equal tiers (buy again, since the start).
@@ -575,9 +588,25 @@ the last day, + 4 years is after it: **3**.
 Only the window starting 2020-01-06 fits (2020-07-01 + 1 year is after the last day); it ends on 2021-01-06. There 104 is
 5.45% below the high of 110: the 5% tier signals on the window's last day, nothing is bought, and buying dips ends at
 **100,000**; lump sum ends at **104,000**. Run on all the data, the same plan would buy 20,000 at 120 on 2021-01-07.
-**E11c. Window ends.** With weekday data, the window starting on Friday 2022-07-01 would end on Saturday 2023-07-01, so it
-ends on Friday **2023-06-30**. A start on **29 February** 2020 ends on **28 February** 2021 (a row on 1 March 2021 is not part of
-it).
+**E11c. Window ends.** (Invented rows: weekdays only, no holidays.) With weekday data, the window starting on Friday
+2022-07-01 would end on Saturday 2023-07-01, so it ends on Friday **2023-06-30**. A start on **29 February** 2020 has its
+anniversary on **28 February** 2021, which is a **Sunday**: the window ends on the last trading close on or before it,
+Friday **26 February 2021**, never on the anniversary itself, and a row on 1 March 2021 is not part of it.
 **E11d. No window.** Two years of data and 5-year windows: no window, the list is empty.
 **E11e. The plans table.** Each of the nine rows equals the engine run for that plan on its own; the row for the dip plan
-as set equals the screen's own result.
+as set equals the screen's own result. **Hand-worked preset example**, with these explicit settings: amount 100,000, rate
+7.0 flat, valuation level = price level, whole-period monthly buying, the Simple dip plan as set (4 parts, 10%), the high
+since the start, and four rows, 2022-01-03 (100), 2022-01-04 (94), 2022-01-05 (94), 2022-01-06 (100). On 2022-01-04 the
+close is 6% below the high of 100: at the 5% tier, not yet at the 10% level. A signal at one close is acted on at the
+next trading day's close, so the 5% tier buys on 2022-01-05 at 94. Rows:
+
+- Lump sum: 100,000 x 100/100 = **100,000** (one purchase).
+- Monthly buying, whole period: one month, so one purchase on the start day: **100,000**.
+- Simple 10% x 4 (and the screen's Simple plan): no fall reached 10%, nothing bought: **100,000**, all of it cash.
+- Equal tiers, buy again, and Equal tiers, buy once (0% on the start day): the 5% tier is 20% of 100,000 = 20,000, bought
+  at 94: 20,000 x 100/94 + 80,000 cash = **101,276.59574468**, cash left 80,000.
+- Growing tiers, again or once: the 5% tier is 10% of 100,000 = 10,000: 10,000 x 100/94 + 90,000 = **100,638.29787234**,
+  cash left 90,000.
+- Equal tiers, buy once, 50% on the start day: 50,000 bought on the start day (it stays 50,000 at 100); the dip money is
+  the other 50,000 and the 5% tier is 20% of that = 10,000 bought at 94: 50,000 + 10,000 x 100/94 + 40,000 cash =
+  **100,638.29787234**, cash left 40,000, two purchases.

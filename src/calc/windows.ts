@@ -3,6 +3,7 @@ import { daysInMonth, formatDate, parseDate, type IsoDate } from './dates.ts'
 import { CalcError } from './errors.ts'
 import type { Day } from './market.ts'
 import { round8 } from './money.ts'
+import { checkPurchasesFit } from './tiers.ts'
 import { runDipPlan, type DipPlanSpec } from './plans.ts'
 import { dollarCostAveraging, lumpSum, type DcaOptions } from './strategies.ts'
 
@@ -12,6 +13,15 @@ import { dollarCostAveraging, lumpSum, type DcaOptions } from './strategies.ts'
 export function addYears(date: IsoDate, years: number): IsoDate {
   const { year, month, day } = parseDate(date)
   return formatDate(year + years, month, Math.min(day, daysInMonth(year + years, month)))
+}
+
+/**
+ * start + `years`, or null when that is certainly after `lastDate` (its calendar year is later: compared as numbers before any
+ * date text is made, so a year past 9999 cannot be mis-sorted as text).
+ */
+function endTarget(start: IsoDate, years: number, lastDate: IsoDate): IsoDate | null {
+  if (parseDate(start).year + years > parseDate(lastDate).year) return null
+  return addYears(start, years)
 }
 
 function checkYears(years: number): void {
@@ -41,8 +51,8 @@ export function windowSpans(days: Day[], years: number): WindowSpan[] {
   let endIndex = 0
   for (let i = 0; i < days.length; i++) {
     if (i > 0 && days[i].date.slice(0, 7) === days[i - 1].date.slice(0, 7)) continue
-    const target = addYears(days[i].date, years)
-    if (target > lastDate) break
+    const target = endTarget(days[i].date, years, lastDate)
+    if (target === null || target > lastDate) break
     if (endIndex < i) endIndex = i
     while (endIndex + 1 < days.length && days[endIndex + 1].date <= target) endIndex++
     spans.push({ startIndex: i, endIndex, startDate: days[i].date, endDate: days[endIndex].date })
@@ -57,7 +67,11 @@ export function separateWindows(days: Day[], years: number): number {
   const first = days[0].date
   const last = days[days.length - 1].date
   let n = 0
-  while (addYears(first, (n + 1) * years) <= last) n++
+  for (;;) {
+    const target = endTarget(first, (n + 1) * years, last)
+    if (target === null || target > last) break
+    n++
+  }
   return n
 }
 
@@ -80,10 +94,13 @@ export function simulateWindows(
 ): WindowSimulation[] {
   return windowSpans(days, years).map((span) => {
     const cut = days.slice(0, span.endIndex + 1)
+    const dca = dollarCostAveraging(cut, span.startDate, amount, settings.dca)
+    // The same one-cent-per-purchase rule as the screen's own run: a window that cannot meet it fails the whole set.
+    checkPurchasesFit(amount, Math.max(dca.purchases.length, settings.dip.kind === 'simple' ? settings.dip.parts : 0))
     return {
       span,
       lumpSum: lumpSum(cut, span.startDate, amount),
-      dollarCostAveraging: dollarCostAveraging(cut, span.startDate, amount, settings.dca),
+      dollarCostAveraging: dca,
       buyDips: runDipPlan(cut, span.startDate, amount, settings.dip),
     }
   })

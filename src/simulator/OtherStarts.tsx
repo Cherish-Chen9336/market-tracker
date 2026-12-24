@@ -10,7 +10,7 @@ export function OtherPlansTable({ output }: { output: SimOutput }) {
   const rows = useMemo(() => otherPlans(output), [output])
   return (
     <div data-testid="plans-block">
-      <div className="scroll-x">
+      <div className="scroll-x" tabIndex={0} role="region" aria-label="Plans table">
         <table className="results" data-testid="plans-table">
           <caption>What each plan did in this one past period. Results depend on the period shown.</caption>
           <thead>
@@ -49,7 +49,8 @@ export function OtherPlansTable({ output }: { output: SimOutput }) {
       </div>
       <p className="hint">
         All rows use the amount, start date and index above, and the high as set. Equal tiers: falls of 5, 10, 15, 20 and 30%, 20% of the dip money each. Growing tiers:
-        the same falls, shares of 10, 15, 20, 25 and 30%. These rows buy nothing on the start day, except the last row (50%). The rows are always in this order.
+        the same falls, shares of 10, 15, 20, 25 and 30%. The preset dip plans start with 0% invested, except the final preset, which starts with 50%. The rows are always in this
+        order. Limits: no taxes, fees or inflation, waiting cash earns nothing, reference exchange rates, a hypothetical index investment.
       </p>
     </div>
   )
@@ -79,16 +80,16 @@ function WindowsBody({ view, output }: { view: WindowsView; output: SimOutput })
   return (
     <div data-testid="windows-block">
       <p className="explain" data-testid="windows-intro">
-        The settings on this screen (amount, index, monthly buying and the dip plan) run again over {view.years}-year windows. One window starts on the first trading day of each
-        calendar month for which {view.years} years fit in the data, {s.count} windows here. All three strategies use the same start and the same end in each window.
+        The settings on this screen (amount, index, monthly buying and the dip plan) run again over {view.years}-year windows. One window starts on the first trading day in the data of each
+        calendar month for which {view.years} years fit in the data (the first is {view.rows[0].span.startDate}), {s.count === 1 ? '1 window' : `${s.count} windows`} here. All three strategies use the same start and the same end in each window.
       </p>
       <p className="hint" data-testid="windows-caption">
         {windowCaption(view)}
       </p>
-      <div className="scroll-x">
+      <div className="scroll-x" tabIndex={0} role="region" aria-label="Summary table">
         <table className="results" data-testid="windows-summary">
           <caption>
-            Final value in RMB over {s.count} windows of {view.years} years
+            Final value in RMB over {s.count === 1 ? '1 window' : `${s.count} windows`} of {view.years} years
           </caption>
           <thead>
             <tr>
