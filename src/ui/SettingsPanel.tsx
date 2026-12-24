@@ -15,6 +15,7 @@ export function SettingsPanel({ brief, children }: { brief: ReactNode; children:
   const [phoneOpen, setPhoneOpen] = useState(false)
   const box = useRef<HTMLDetailsElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const head = useRef<HTMLElement>(null)
   useEffect(() => {
     let was = wide
     const onResize = () => {
@@ -28,7 +29,6 @@ export function SettingsPanel({ brief, children }: { brief: ReactNode; children:
     onResize()
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const open = wide || phoneOpen
   return (
@@ -38,19 +38,25 @@ export function SettingsPanel({ brief, children }: { brief: ReactNode; children:
       open={open}
       onToggle={(e) => {
         // A native change (browser Find revealing a hidden field, or any other toggle) is copied into the state, so one click always flips what is seen.
-        if (!wide) setPhoneOpen(e.currentTarget.open)
+        if (wide) return
+        setPhoneOpen(e.currentTarget.open)
+        // A native close must not leave focus on a field that is now hidden.
+        if (!e.currentTarget.open && body.current?.contains(document.activeElement)) head.current?.focus()
       }}
     >
       {/* On a wide screen the panel is always open: its heading is not a button and is skipped by the Tab key. */}
       <summary
+        ref={head}
         tabIndex={wide ? -1 : undefined}
         onClick={(e) => {
-          // The panel's state is kept here, not read back from the browser: a click (or Enter or Space) only flips the phone's own choice.
+          // The browser's own toggle is cancelled; the click flips what the element shows right now (even if the browser changed it a moment ago) and the state follows.
           e.preventDefault()
           if (wide) return
+          const now = box.current ? box.current.open : open
           // Closing hides the fields: if one has focus, focus goes to the heading first, so it is never left on a hidden field.
-          if (open && body.current?.contains(document.activeElement)) e.currentTarget.focus()
-          setPhoneOpen(!open)
+          if (now && body.current?.contains(document.activeElement)) e.currentTarget.focus()
+          if (box.current) box.current.open = !now
+          setPhoneOpen(!now)
         }}
       >
         <span className="settings-brief">Edit settings · {brief}</span>

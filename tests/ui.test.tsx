@@ -111,4 +111,30 @@ describe('the settings panel', () => {
     fireEvent.click(panel().querySelector('summary')!)
     expect(panel().open).toBe(false)
   })
+
+  it('one click closes the panel even when the browser opened it a moment before (state not yet caught up)', () => {
+    setWidth(390)
+    draw()
+    // The element is open natively and no toggle event has reached the component yet.
+    panel().open = true
+    fireEvent.click(panel().querySelector('summary')!)
+    expect(panel().open).toBe(false)
+    fireEvent.click(panel().querySelector('summary')!)
+    expect(panel().open).toBe(true)
+  })
+
+  it('moves focus to the heading when the browser closes the panel while a field has focus', () => {
+    setWidth(390)
+    draw()
+    fireEvent.click(panel().querySelector('summary')!)
+    const field = screen.getByLabelText('field') as HTMLInputElement
+    field.focus()
+    expect(document.activeElement).toBe(field)
+    act(() => {
+      panel().open = false
+      panel().dispatchEvent(new Event('toggle'))
+    })
+    expect(panel().open).toBe(false)
+    expect(document.activeElement).toBe(panel().querySelector('summary'))
+  })
 })

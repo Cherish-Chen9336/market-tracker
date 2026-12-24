@@ -193,6 +193,26 @@ describe('bad input gives a clear message, never a number', () => {
   })
 })
 
+/** The only sentences that may contain "forecast" or "predict", written out here on purpose (not imported from the screen). */
+const APPROVED = ['Past results do not predict future results.', 'The past does not predict the future.', 'It is not a forecast and not investment advice.']
+/** Each block with the approved sentences removed, kept only if "forecast..." or "predict..." is still in it. */
+const forecastWordsLeft = (blocks: string[]) =>
+  blocks.map((b) => APPROVED.reduce((t, a) => t.split(a).join(' '), b).replace(/\s+/g, ' ').trim()).filter((b) => /\bforecast\w*|\bpredict\w*/i.test(b))
+/** The text each element holds directly (its own text nodes), so neighbouring elements are never glued together. */
+const ownTextBlocks = (root: Element) =>
+  [root, ...root.querySelectorAll('*')].map((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')).filter((t) => t.trim())
+
+describe('the forecast-word checker', () => {
+  it('lets the approved sentences through and catches anything else, also in a neighbouring element', () => {
+    expect(forecastWordsLeft([`Based on past data. ${APPROVED[0]}`, APPROVED[1], APPROVED[2]])).toEqual([])
+    expect(forecastWordsLeft(['Settings', 'Forecasting gains'])).toEqual(['Forecasting gains'])
+    expect(forecastWordsLeft([`${APPROVED[0]} Predictions follow.`])).toEqual(['Predictions follow.'])
+    const root = document.createElement('div')
+    root.innerHTML = '<h2>Settings</h2><p>Forecasting gains</p>'
+    expect(forecastWordsLeft(ownTextBlocks(root))).toEqual(['Forecasting gains'])
+  })
+})
+
 describe('what the screen says besides the numbers', () => {
   it('states the limits and the advice note next to the results, with no ranking and no forecast', () => {
     open(doubled())
@@ -223,16 +243,15 @@ describe('what the screen says besides the numbers', () => {
       .join(' ')
     expect(resultCopy).toContain('lump sum turned')
     expect(resultCopy).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow|\bforecast\w*\b|\bpredict\w*\b/i)
-    // Everywhere else, the only places the word "forecast" or "predict" appears are the plain sentences that deny one.
-    const rest = screen.getByRole('main').textContent!
-    expect(rest).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow/i)
-    // Remove the exact approved sentences, then no word form of "forecast" or "predict" may remain.
-    const allowed = [NOTE, ...LIMITS, LIMITS_LINE].filter((t) => /forecast|predict/i.test(t))
-    expect(allowed.length).toBeGreaterThan(0)
-    let stripped = rest
-    for (const t of allowed) stripped = stripped.split(t).join(' ')
-    for (const t of ['Past results do not predict future results.', 'The past does not predict the future.', 'It is not a forecast and not investment advice.']) stripped = stripped.split(t).join(' ')
-    expect(stripped).not.toMatch(/\bforecast\w*|\bpredict\w*/i)
+    // Everywhere else, the only places the word "forecast" or "predict" appears are the plain sentences that deny one (checked block by block).
+    const main = screen.getByRole('main')
+    expect(main.textContent!).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow/i)
+    expect(forecastWordsLeft(ownTextBlocks(main))).toEqual([])
+    // The checker has teeth: an added sentence is caught.
+    const extra = document.createElement('p')
+    extra.textContent = `${NOTE} Forecasting gains.`
+    screen.getByTestId('note').after(extra)
+    expect(forecastWordsLeft(ownTextBlocks(main))).toEqual(['Based on past data. Not investment advice. Forecasting gains.'])
     expect(screen.getByTestId('sentence-lumpSum').textContent).toMatch(/^In this period \(2022-01-03 to 2022-12-30\), lump sum turned 100,000 RMB into 300,000 RMB/)
   })
   it('has markers at each purchase, attached to their own line, grouped by date', () => {
@@ -285,17 +304,29 @@ describe('what the screen says besides the numbers', () => {
     expect(many).toContain(`${MAX_MARKERS} or fewer purchase dates`)
     expect(many).not.toContain('Dollar-cost averaging')
     expect(many).toContain('Purchases')
+    // lump sum is one purchase on the first day: only it is named when the others have none or too many
+    const lumpOnly = simChartLabel({ ...r.output, purchases: { ...r.output.purchases, dollarCostAveraging: [], buyDips: [] } })
+    expect(lumpOnly).toContain('here: Lump sum.')
+    expect(lumpOnly).not.toContain('Buying dips')
+    expect(lumpOnly).not.toContain('Dollar-cost averaging')
     // the chart itself agrees with the text
     const marks = (o: typeof r.output) => (simulatorOption(o) as unknown as { series: { markPoint: { data: unknown[] } }[] }).series[1].markPoint.data.length
     expect(marks(withDca(MAX_MARKERS))).toBe(MAX_MARKERS)
     expect(marks(withDca(MAX_MARKERS + 1))).toBe(0)
   })
   it('says no purchase was executed when the dip signal comes on the last close (or never)', () => {
-    open(simSnapshot({ from: '2022-01-03', to: '2022-12-30', price: { '2022-12-30': 50 }, rates: {} }))
+    const snap = simSnapshot({ from: '2022-01-03', to: '2022-12-30', price: { '2022-12-30': 50 }, rates: {} })
+    open(snap)
     type('Start date', '2022-01-03')
     expect(screen.getByTestId('purchases-buyDips').textContent).toContain('No purchase was executed before the data ended.')
     expect(screen.getByTestId('purchases-buyDips').textContent).not.toContain('never fell far enough')
     expect(screen.getByTestId('sentence-buyDips').textContent).toContain('0 of 4 parts bought')
+    // no purchase, no markers: the chart description must not name buying dips
+    const r = runSimulation(snap, { amount: '100000', start: '2022-01-03', mode: 'total', dcaWindow: 'whole', dipPercent: '10', parts: '4' })
+    if (!r.ok) throw new Error(r.message)
+    expect(r.output.purchases.buyDips).toHaveLength(0)
+    expect(simChartLabel(r.output)).not.toContain('Buying dips')
+    expect(simChartLabel(r.output)).toContain('Lump sum')
   })
   it('shows a message when the data has no index prices', () => {
     open({ ...flat(), index: [], fx: [] })
