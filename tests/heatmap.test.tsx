@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERIOD_KEYS } from '../scripts/periods.ts'
 import type { Snapshot } from '../scripts/types.ts'
 import { App } from '../src/App.tsx'
-import { formatDay } from '../src/format.ts'
+import { formatDayWithWeekday } from '../src/format.ts'
 import { COLOUR_SCALE, NO_DATA_COLOUR, ZERO_COLOUR, colourFor, mapTitle, shortPercent, signedPercent } from '../src/heatmap/colors.ts'
 import { legendLabel } from '../src/heatmap/HeatmapScreen.tsx'
 import { buildTree, labelFontSize, searchCompanies, sortCompanies } from '../src/heatmap/model.ts'
@@ -246,19 +246,26 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
   const periodGroup = () => within(screen.getByRole('group', { name: 'Period' }))
   const insideDisclosure = (el: Element) => el.closest('details') !== null
 
-  it('row 2 shows the market close, the day and "not live" outside every disclosure, and the period start follows the period', () => {
+  it('the headline shows the market close, the weekday and day, and "not live" outside every heading and disclosure, and the period start follows the period', () => {
     render(<App snapshot={snapshot} />)
     const seen = new Set<string>()
     for (const p of PERIOD_KEYS) {
       fireEvent.click(periodGroup().getByRole('button', { name: p }))
       const row = screen.getByTestId('map-asof')
       expect(insideDisclosure(row)).toBe(false)
+      expect(row.closest('h1, h2, h3, h4, summary')).toBeNull()
+      expect(row.querySelector('h1, h2, h3, h4')).toBeNull()
       expect(row.textContent).toContain('US market close')
-      expect(row.textContent).toContain(formatDay(snapshot.marketDay))
+      expect(row.textContent).toContain(formatDayWithWeekday(snapshot.marketDay))
+      expect(row.textContent).toMatch(/US market close · (Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2} \d{4} · not live/)
       expect(row.textContent).toContain('not live')
       const what = screen.getByTestId('map-what').textContent!
-      expect(what).toContain('price change, from ' + formatDay(snapshot.periodStarts[p] ?? 'n/a'))
-      expect(what).toContain('box size = share of the index')
+      expect(what).toContain('price change, from ' + formatDayWithWeekday(snapshot.periodStarts[p] ?? 'n/a'))
+      // "Box size = share of the index" moved to the line under the map's colour key
+      const key = screen.getByTestId('map-key-note')
+      expect(insideDisclosure(key)).toBe(false)
+      expect(key.textContent).toContain('Box size = share of the index')
+      expect(key.textContent).toContain('colour = ')
       seen.add(what)
     }
     expect(seen.size).toBe(8)
@@ -458,29 +465,86 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     expect(screen.getByRole('button', { name: new RegExp(`${c.ticker}.*${c.name}`) })).toBeTruthy()
   })
 
-  it('splits the eight changes into two four-column tables on a phone and keeps one row of eight otherwise', () => {
+  it('shows the eight changes in one real table of eight headed rows, at a computer and at a phone width', () => {
     const pick = (box = screen.getByLabelText('Find a company (ticker or name)')) => {
       fireEvent.change(box, { target: { value: snapshot.companies[0].ticker } })
       fireEvent.keyDown(box, { key: 'Enter' })
     }
+    const check = () => {
+      const details = within(screen.getByTestId('details'))
+      expect(details.getAllByRole('table')).toHaveLength(1)
+      expect(details.getAllByRole('rowheader').map((h) => h.textContent)).toEqual([...PERIOD_KEYS])
+      expect(details.getAllByRole('cell').map((c) => c.textContent)).toEqual(PERIOD_KEYS.map((p) => signedPercent(snapshot.companies[0].changes[p])))
+    }
     const wide = window.innerWidth
     render(<App snapshot={snapshot} />)
     pick()
-    expect(within(screen.getByTestId('details')).getAllByRole('table')).toHaveLength(1)
-    expect(within(screen.getByTestId('details')).getAllByRole('columnheader')).toHaveLength(8)
+    check()
     cleanup()
     Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
     try {
       render(<App snapshot={snapshot} />)
       pick()
-      const details = within(screen.getByTestId('details'))
-      expect(details.getAllByRole('table')).toHaveLength(2)
-      expect(details.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([...PERIOD_KEYS])
-      expect(details.getAllByRole('cell')).toHaveLength(8)
+      check()
     } finally {
       Object.defineProperty(window, 'innerWidth', { value: wide, configurable: true })
     }
   })
+
+  it('shows the same eight signed changes whether a company is picked by tapping its box, by the search (keyboard Enter) or by a search result button', () => {
+    const company = snapshot.companies[2]
+    const expected = PERIOD_KEYS.map((p) => signedPercent(company.changes[p]))
+    const cells = () => within(screen.getByTestId('details')).getAllByRole('cell').map((c) => c.textContent)
+    const box = () => screen.getByLabelText('Find a company (ticker or name)')
+    render(<App snapshot={snapshot} />)
+    fireEvent.click(screen.getByTestId('hover-' + company.ticker)) // the stand-in for a tap on the box
+    expect(cells()).toEqual(expected)
+    cleanup()
+    render(<App snapshot={snapshot} />)
+    fireEvent.change(box(), { target: { value: company.ticker } })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(cells()).toEqual(expected)
+    cleanup()
+    render(<App snapshot={snapshot} />)
+    fireEvent.change(box(), { target: { value: company.ticker } })
+    fireEvent.click(within(screen.getByTestId('search-results')).getAllByRole('button')[0])
+    expect(cells()).toEqual(expected)
+    // the selected period is marked in the table and the large figure is that period's change
+    fireEvent.click(periodGroup().getByRole('button', { name: '3M' }))
+    const current = within(screen.getByTestId('details')).getAllByRole('row').filter((r) => r.getAttribute('aria-current') === 'true')
+    expect(current).toHaveLength(1)
+    expect(current[0].textContent).toContain('3M')
+    expect(screen.getByTestId('details').querySelector('.details-big-number')!.textContent).toBe(signedPercent(company.changes['3M']))
+  })
+
+  it('draws the key strip with the map colour function: each step is the colour of a box at that change, and the ends are the full colours', () => {
+    render(<App snapshot={snapshot} />)
+    for (const p of PERIOD_KEYS) {
+      fireEvent.click(periodGroup().getByRole('button', { name: p }))
+      const scale = COLOUR_SCALE[p]
+      const tile = (change: number) => colourFor(change, scale).colour
+      const probe = document.createElement('i')
+      const rgb = (c: string) => {
+        probe.style.background = c
+        return probe.style.background
+      }
+      const steps = [...screen.getByTestId('legend').querySelectorAll('.step:not(.nodata)')].map((st) => (st.querySelector('i') as HTMLElement).style.background)
+      expect(steps).toHaveLength(7)
+      expect(new Set(steps).size).toBe(7)
+      // the boxes of the map itself: a box at or beyond the scale has the end colour, a box with exactly zero has the middle one
+      for (const leaf of chartTree().flatMap((sec) => sec.children)) {
+        const c = leaf.info.change
+        if (c === null) continue
+        if (c >= scale) expect(rgb(leaf.itemStyle.color)).toBe(steps[6])
+        if (c <= -scale) expect(rgb(leaf.itemStyle.color)).toBe(steps[0])
+        if (c === 0) expect(rgb(leaf.itemStyle.color)).toBe(steps[3])
+      }
+      expect(steps[6]).toBe(rgb(tile(scale)))
+      expect(steps[0]).toBe(rgb(tile(-scale)))
+      expect((screen.getByTestId('legend').querySelector('.nodata i') as HTMLElement).style.background).toBe(rgb(NO_DATA_COLOUR))
+    }
+  })
+
   it('brings the details row into view only after it has been drawn with the picked company (real check: the browser)', async () => {
     // jsdom has no layout and cannot scroll, so this only proves the ORDER: the call comes after the row shows the company.
     // That the whole row really ends above the fixed note at 800x600 and 720x500 is checked in a real browser.

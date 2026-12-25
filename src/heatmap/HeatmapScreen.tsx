@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PERIOD_KEYS, type PeriodKey } from '../../scripts/periods.ts'
 import type { Snapshot, SnapshotCompany } from '../../scripts/types.ts'
-import { formatDay } from '../format.ts'
+import { OUT_OF_DATE_TEXT, formatDayWithWeekday, maybeOutOfDate } from '../format.ts'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { Segmented } from '../ui/Segmented.tsx'
 import { COLOUR_SCALE, NO_DATA_COLOUR, colourFor, mapTitle, signedPercent } from './colors.ts'
@@ -26,6 +26,9 @@ const PERIOD_WORDS: Record<PeriodKey, string> = {
   '5Y': '5-year',
   '10Y': '10-year',
 }
+
+/** The colour of a signed figure in text: green for a gain, red for a loss, the page ink otherwise (the sign and the number are always there too). */
+const changeColour = (change: number | null): string | undefined => (change === null ? undefined : change > 0 ? 'var(--gain)' : change < 0 ? 'var(--loss)' : undefined)
 
 /** The seven legend steps, as fractions of the period's full-colour move: -1 ... 0 ... +1. */
 export const LEGEND_STEPS = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1] as const
@@ -163,150 +166,162 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const ariaSort = (key: SortKey) => (key === sortKey ? (descending ? 'descending' : 'ascending') : undefined)
   const arrow = (key: SortKey) => (key === sortKey ? (descending ? ' \u25BE' : ' \u25B4') : '')
 
-  // The eight changes are one row of eight headed cells; on a phone two tables of four, so nothing is wider than the screen.
-  const groups: PeriodKey[][] = layout.narrow ? [PERIOD_KEYS.slice(0, 4), PERIOD_KEYS.slice(4)] : [[...PERIOD_KEYS]]
-
   return (
     <section className="heatmap" aria-label="Heatmap">
-      <div className="toolbar" ref={toolbarRef}>
-        <span className="toolbar-title">S&amp;P 500</span>
-        <Segmented className="periods" label="Period" options={PERIOD_KEYS.map((p) => ({ value: p, label: p }))} value={period} onChange={setPeriod} />
-        <label className="sector-pick">
-          <select aria-label="Sector" value={zoom ?? ''} onChange={(e) => setZoom(e.target.value === '' ? null : e.target.value)}>
-            <option value="">All sectors</option>
-            {sectors.map((s) => (
-              <option key={s.name} value={s.name}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div
-          className="search"
-          ref={searchAreaRef}
-          onBlur={(e) => {
-            if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setResultsOpen(false)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && query.trim() !== '' && resultsOpen) {
-              setResultsOpen(false)
-              searchRef.current?.focus()
-            }
-          }}
-        >
-          <label htmlFor="company-search" className="sr-only">
-            Find a company (ticker or name)
-          </label>
-          <input
-            id="company-search"
-            ref={searchRef}
-            type="search"
-            value={query}
-            placeholder="Search ticker or name"
-            autoComplete="off"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && resultsOpen && results[0]) {
-                pick(results[0])
-                setResultsOpen(false)
-              }
-            }}
-          />
-          <div className="sr-only" role="status" aria-live="polite" data-testid="search-status">
-            {query.trim() !== '' && resultsOpen ? (results.length === 0 ? 'No companies found.' : `${results.length} ${results.length === 1 ? 'company' : 'companies'} found.`) : ''}
-          </div>
-          {query.trim() !== '' && resultsOpen && (
-            <ul aria-label="Search results" data-testid="search-results">
-              {results.length === 0 && <li>No company found.</li>}
-              {results.slice(0, MAX_RESULTS).map((c) => (
-                <li key={c.ticker}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      pick(c)
-                      setResultsOpen(false)
-                      searchRef.current?.focus({ preventScroll: true })
-                    }}
-                  >
-                    <span>
-                      {c.ticker} - {c.name}
-                    </span>
-                    <strong>{signedPercent(c.changes[period])}</strong> <span>({period})</span>
-                  </button>
-                </li>
-              ))}
-              {results.length > MAX_RESULTS && <li className="more">and {results.length - MAX_RESULTS} more: type more letters to narrow the list.</li>}
-            </ul>
+      <div className="heat-head">
+        <div className="headline" ref={asofRef} data-testid="map-asof">
+          <span className="headline-title">S&amp;P 500</span>
+          {/* Room for the index's own figure (a later step) sits between the title and the date line. */}
+          <p className="when">
+            <strong>US market close · {formatDayWithWeekday(snapshot.marketDay)} · not live</strong>
+          </p>
+          <p className="what" data-testid="map-what">
+            {PERIOD_WORDS[period]} price change, from {formatDayWithWeekday(snapshot.periodStarts[period] ?? 'n/a')}
+          </p>
+          {maybeOutOfDate(snapshot.marketDay) && (
+            <p className="stale-hint" data-testid="stale-hint">
+              {OUT_OF_DATE_TEXT}
+            </p>
           )}
         </div>
-      </div>
-
-      <div className="asof" ref={asofRef} data-testid="map-asof">
-        <span className="when">
-          <strong>US market close · {formatDay(snapshot.marketDay)} · not live</strong>
-        </span>
-        <span className="what" data-testid="map-what">
-          {PERIOD_WORDS[period]} price change, from {formatDay(snapshot.periodStarts[period] ?? 'n/a')} · box size = share of the index
-        </span>
-        <div className="legend" role="group" aria-label={`Colour key, ${PERIOD_WORDS[period]} price change`} data-testid="legend">
-          {LEGEND_STEPS.map((f) => {
-            const change = f * scale
-            return (
-              <span className="step" key={f} data-change={change}>
-                <i style={{ background: colourFor(change, scale).colour }} />
-                <span>{legendLabel(change)}</span>
-              </span>
-            )
-          })}
-          <span className="step nodata">
-            <i style={{ background: NO_DATA_COLOUR }} />
-            <span>no data</span>
-          </span>
+        <div className="toolbar" ref={toolbarRef}>
+          <Segmented className="periods" label="Period" options={PERIOD_KEYS.map((p) => ({ value: p, label: p }))} value={period} onChange={setPeriod} />
+          <label className="sector-pick">
+            <select aria-label="Sector" value={zoom ?? ''} onChange={(e) => setZoom(e.target.value === '' ? null : e.target.value)}>
+              <option value="">All sectors</option>
+              {sectors.map((s) => (
+                <option key={s.name} value={s.name}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div
+            className="search"
+            ref={searchAreaRef}
+            onBlur={(e) => {
+              if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setResultsOpen(false)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query.trim() !== '' && resultsOpen) {
+                setResultsOpen(false)
+                searchRef.current?.focus()
+              }
+            }}
+          >
+            <label htmlFor="company-search" className="sr-only">
+              Find a company (ticker or name)
+            </label>
+            <input
+              id="company-search"
+              ref={searchRef}
+              type="search"
+              value={query}
+              placeholder="Search ticker or name"
+              autoComplete="off"
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && resultsOpen && results[0]) {
+                  pick(results[0])
+                  setResultsOpen(false)
+                }
+              }}
+            />
+            <div className="sr-only" role="status" aria-live="polite" data-testid="search-status">
+              {query.trim() !== '' && resultsOpen ? (results.length === 0 ? 'No companies found.' : `${results.length} ${results.length === 1 ? 'company' : 'companies'} found.`) : ''}
+            </div>
+            {query.trim() !== '' && resultsOpen && (
+              <ul aria-label="Search results" data-testid="search-results">
+                {results.length === 0 && <li>No company found.</li>}
+                {results.slice(0, MAX_RESULTS).map((c) => (
+                  <li key={c.ticker}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pick(c)
+                        setResultsOpen(false)
+                        searchRef.current?.focus({ preventScroll: true })
+                      }}
+                    >
+                      <span>
+                        {c.ticker} - {c.name}
+                      </span>
+                      <strong>{signedPercent(c.changes[period])}</strong> <span>({period})</span>
+                    </button>
+                  </li>
+                ))}
+                {results.length > MAX_RESULTS && <li className="more">and {results.length - MAX_RESULTS} more: type more letters to narrow the list.</li>}
+              </ul>
+            )}
+          </div>
         </div>
       </div>
 
-      <div ref={mapRef} role="figure" aria-label={mapTitle(period)} data-testid="map-figure">
-        <HeatmapChart tree={tree} height={layout.height} resetKey={zoom ?? ''} onHover={(i) => setHovered(i?.ticker ?? null)} onSelect={pick} onSector={setZoom} />
-      </div>
+      <div className="map-row">
+        <div ref={mapRef} className="map-cell" role="figure" aria-label={mapTitle(period)} data-testid="map-figure">
+          <HeatmapChart tree={tree} height={layout.height} resetKey={zoom ?? ''} onHover={(i) => setHovered(i?.ticker ?? null)} onSelect={pick} onSector={setZoom} />
+        </div>
 
-      <div className="details" ref={detailsRef} data-testid="details" aria-live="polite">
-        {shown ? (
-          <>
-            <h3 className="details-who">
-              {shown.name} ({shown.ticker})
-            </h3>
-            <p className="details-meta">
-              {shown.sector} · Share {shown.share.toFixed(2)}%
-            </p>
-            <div className="details-tables">
-              {groups.map((keys) => (
-                <table key={keys[0]}>
-                  <caption className="sr-only">Price change, {keys.join(', ')}</caption>
-                  <thead>
-                    <tr>
-                      {keys.map((p) => (
-                        <th key={p} scope="col">
-                          {p}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      {keys.map((p) => (
-                        <td key={p} style={{ borderBottom: `4px solid ${colourFor(shown.changes[p], COLOUR_SCALE[p]).colour}` }}>
-                          {signedPercent(shown.changes[p])}
+        <div className="details" ref={detailsRef} data-testid="details" aria-live="polite">
+          {shown ? (
+            <>
+              <h3 className="details-who">
+                <span className="details-name">{shown.name}</span> <span className="details-ticker">({shown.ticker})</span>
+              </h3>
+              <p className="details-meta">
+                {shown.sector} · Share {shown.share.toFixed(2)}%
+              </p>
+              <p className="details-big">
+                <span className="details-big-number" style={{ color: changeColour(shown.changes[period]) }}>
+                  {signedPercent(shown.changes[period])}
+                </span>
+                <span className="details-big-what">
+                  {PERIOD_WORDS[period]} price change to the close of {formatDayWithWeekday(snapshot.marketDay)}
+                </span>
+              </p>
+              <table className="details-table">
+                <caption className="sr-only">Price change by period</caption>
+                <tbody>
+                  {PERIOD_KEYS.map((p) => {
+                    const change = shown.changes[p]
+                    const size = change === null ? 0 : Math.min(Math.abs(change) / COLOUR_SCALE[p], 1)
+                    return (
+                      <tr key={p} aria-current={p === period ? 'true' : undefined} className={p === period ? 'is-current' : undefined}>
+                        <th scope="row">{p}</th>
+                        <td className={change === null ? 'no-data' : change > 0 ? 'gain' : change < 0 ? 'loss' : undefined} style={{ '--size': size, color: changeColour(change) } as CSSProperties}>
+                          {signedPercent(change)}
                         </td>
-                      ))}
-                    </tr>
-                  </tbody>
-                </table>
-              ))}
-            </div>
-          </>
-        ) : (
-          <p className="details-empty">Pick a box, a search result or a list row to see the details here.</p>
-        )}
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </>
+          ) : (
+            <p className="details-empty">Pick a box, a search result or a list row to see the details here.</p>
+          )}
+        </div>
+
+        <div className="key">
+          <div className="legend" role="group" aria-label={`Colour key, ${PERIOD_WORDS[period]} price change`} data-testid="legend">
+            {LEGEND_STEPS.map((f) => {
+              const change = f * scale
+              return (
+                <span className="step" key={f} data-change={change}>
+                  <i style={{ background: colourFor(change, scale).colour }} />
+                  <span>{legendLabel(change)}</span>
+                </span>
+              )
+            })}
+            <span className="step nodata">
+              <i style={{ background: NO_DATA_COLOUR }} />
+              <span>no data</span>
+            </span>
+          </div>
+          <p className="key-note" data-testid="map-key-note">
+            Box size = share of the index · colour = {PERIOD_WORDS[period]} price change
+          </p>
+        </div>
       </div>
 
       {showMembers && (

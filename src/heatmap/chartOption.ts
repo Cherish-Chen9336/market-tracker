@@ -1,5 +1,8 @@
 import type { TreeSector } from './model.ts'
 
+/** The map's ground and the lines between boxes: the page's own colour (white), so the sector names read as text on the page. */
+export const MAP_GROUND = '#ffffff'
+
 /** Height in pixels of the band at the top of each sector that holds its name. */
 export const SECTOR_HEADER = 18
 
@@ -22,7 +25,7 @@ export function treemapOption(tree: TreeSector[]) {
         squareRatio: 1,
         visibleMin: 1,
         childrenVisibleMin: 0,
-        itemStyle: { borderColor: '#111418', borderWidth: 1, gapWidth: 1 },
+        itemStyle: { borderColor: MAP_GROUND, borderWidth: 1, gapWidth: 1 },
         // The sector names and the box labels are drawn by the page itself (see HeatmapChart), which knows the box sizes;
         // the header band only reserves space.
         upperLabel: { show: false, height: SECTOR_HEADER, color: 'transparent' },
@@ -30,9 +33,9 @@ export function treemapOption(tree: TreeSector[]) {
         // levels[0] is the invisible root that holds the sectors, levels[1] the sectors, levels[2] the companies.
         // The header band belongs to the sectors: reserving it on the root instead leaves the sectors without one.
         levels: [
-          { itemStyle: { borderColor: '#111418', borderWidth: 2, gapWidth: 2 }, upperLabel: { show: false } },
-          { itemStyle: { borderColor: '#111418', borderWidth: 0, gapWidth: 1 }, upperLabel: { show: true, height: SECTOR_HEADER } },
-          { itemStyle: { borderColor: '#111418', borderWidth: 0, gapWidth: 1 }, upperLabel: { show: false } },
+          { itemStyle: { borderColor: MAP_GROUND, borderWidth: 2, gapWidth: 2 }, upperLabel: { show: false } },
+          { itemStyle: { borderColor: MAP_GROUND, borderWidth: 0, gapWidth: 1 }, upperLabel: { show: true, height: SECTOR_HEADER } },
+          { itemStyle: { borderColor: MAP_GROUND, borderWidth: 0, gapWidth: 1 }, upperLabel: { show: false } },
         ],
       },
     ],

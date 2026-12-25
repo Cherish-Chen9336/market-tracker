@@ -3,7 +3,7 @@ import type { Snapshot } from '../scripts/types.ts'
 import { CompoundScreen } from './compound/CompoundScreen.tsx'
 import { HeatmapScreen } from './heatmap/HeatmapScreen.tsx'
 import { SimulatorScreen } from './simulator/SimulatorScreen.tsx'
-import { formatDay, formatRefreshed } from './format.ts'
+import { OUT_OF_DATE_TEXT, formatDayWithWeekday, formatRefreshed, maybeOutOfDate } from './format.ts'
 
 export const NOTE =
   'Based on past data. Not investment advice. Past results do not predict future results.'
@@ -46,10 +46,11 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
           ))}
         </nav>
         {usesMarketData && (
-          <p className="date-line" data-testid="data-date">
+          <p className={snapshot && active === 'heatmap' ? 'date-line in-headline' : 'date-line'} data-testid="data-date">
             {snapshot ? (
               <>
-                <strong>US market close · {formatDay(snapshot.marketDay)} · not live</strong> · file refreshed {formatRefreshed(snapshot.refreshedAt)}
+                <strong>US market close · {formatDayWithWeekday(snapshot.marketDay)} · not live</strong> · file refreshed {formatRefreshed(snapshot.refreshedAt)}
+                {active !== 'heatmap' && maybeOutOfDate(snapshot.marketDay) && <> · {OUT_OF_DATE_TEXT}</>}
               </>
             ) : (
               <strong>US market close · no data loaded yet</strong>
@@ -79,6 +80,7 @@ export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot
         {usesMarketData && (
           <p className="sources" data-testid="sources">
             {SOURCES}
+            {snapshot && active === 'heatmap' && <span className="sources-refreshed"> File refreshed {formatRefreshed(snapshot.refreshedAt)}.</span>}
           </p>
         )}
       </main>

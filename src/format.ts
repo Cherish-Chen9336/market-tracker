@@ -60,3 +60,37 @@ export const formatRefreshed = (iso: string): string => {
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]} ${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())} UTC`
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** A day for display only, with its weekday: "2026-12-24" -> "Thu 24 Dec 2026". Anything that is not a real YYYY-MM-DD calendar day is returned as it came. */
+export const formatDayWithWeekday = (iso: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (!m) return iso
+  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+  // A day that does not exist (31 Feb) rolls over in Date; show it as it came instead of a wrong weekday.
+  if (t.getUTCFullYear() !== +m[1] || t.getUTCMonth() !== +m[2] - 1 || t.getUTCDate() !== +m[3]) return iso
+  return `${WEEKDAYS[t.getUTCDay()]} ${formatDay(iso)}`
+}
+
+/** Today's calendar date in New York ("2026-12-28") worked out from a clock reading; the device's own time zone does not matter. */
+export const newYorkDay = (now: Date): string => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day}`
+}
+
+/** How many New York calendar days after the market day the clock is now (negative if the clock is before it); null if the market day is not a plain day. */
+export const daysSinceMarketDay = (marketDay: string, now: Date): number | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(marketDay)
+  if (!m) return null
+  const today = newYorkDay(now).split('-').map(Number)
+  return Math.round((Date.UTC(today[0], today[1] - 1, today[2]) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86_400_000)
+}
+
+/** Three days is a normal weekend; four or more calendar days (New York) after the market day, the page says its file may be out of date. */
+export const OUT_OF_DATE_DAYS = 4
+export const OUT_OF_DATE_TEXT = 'This file may be out of date.'
+export const maybeOutOfDate = (marketDay: string, now: Date = new Date()): boolean => {
+  const d = daysSinceMarketDay(marketDay, now)
+  return d !== null && d >= OUT_OF_DATE_DAYS
+}

@@ -3,7 +3,7 @@
   /* colours: ink, one grey for secondary text, a hairline, a soft fill, one accent (indigo) */
   --gain: #147a37; --loss: #c8232f;
   --bg: #ffffff; --surface: #ffffff; --soft: #f3f4f8; --ink: #14181f; --muted: #5b6472; --line: #e4e7ec; --line-strong: #7b8493;
-  --accent: #4f46e5; --accent-ink: #ffffff; --map-ground: #111418; --danger: #b00020;
+  --accent: #4f46e5; --accent-ink: #ffffff; --map-ground: var(--bg); --danger: #b00020;
   /* spacing, radius and sizes */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --pad: 16px; --gap: 12px; --radius: 12px; --pill: 999px; --control: 40px; --page-max: 1600px;
@@ -28,6 +28,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs)
 .topbar nav button[aria-current='page'] { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
 .date-line { margin: 0 0 0 auto; color: var(--muted); font-size: var(--fs-xs); }
 .date-line strong { color: var(--ink); font-weight: 600; }
+.sources-refreshed { display: none; }
 .sources { color: var(--muted); font-size: var(--fs-xs); margin: var(--s4) 0 0; }
 /* The advice note is a plain line in the page, never a fixed bar. */
 .note-line { margin: var(--s2) 0 0; color: var(--muted); font-size: var(--fs-xs); }
@@ -38,6 +39,9 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs)
 @media (max-width: 699px) {
   .topbar nav button { padding: 0 var(--s3); }
   .date-line { margin-left: 0; width: 100%; }
+  /* On the heatmap the headline already carries the date: the small copy goes, and the refresh time moves to the sources line. */
+  .date-line.in-headline { display: none; }
+  .sources-refreshed { display: inline; }
 }
 @media (max-width: 359px) {
   .topbar nav button { padding: 0 var(--s2); }
@@ -84,8 +88,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .hint, .explain { font-size: var(--fs); color: var(--ink); }
 .explain p { margin: 6px 0; }
 /* Heatmap screen */
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 6px; }
-.toolbar-title { font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; }
+.heat-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3) var(--s5); margin: var(--s3) 0 var(--s4); }
+/* The headline: title, (room for the index figure in a later step), the date line and the period line. */
+.headline { flex: 1 1 280px; min-width: 0; }
+.headline-title { display: block; font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; }
+.headline .when { margin: var(--s1) 0 0; font-size: var(--fs); }
+.headline .what { margin: 2px 0 0; color: var(--muted); font-size: var(--fs); }
+.stale-hint { display: inline-block; margin: var(--s2) 0 0; padding: 2px var(--s3); border-radius: var(--pill); background: var(--soft); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: 0; }
 .toolbar .periods { flex: 0 1 auto; }
 .sector-pick select { font: inherit; min-height: var(--control); padding: 0 var(--s4); max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); transition: border-color var(--fade) ease; }
 .search { position: relative; margin-left: auto; }
@@ -94,22 +104,45 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .search li { padding: 0; }
 .search li.more, .search li:only-child:not(:has(button)) { padding: 6px 8px; color: var(--muted); font-size: var(--fs-small); }
 .search li button { width: 100%; text-align: left; border: 0; border-radius: var(--s3); margin: 0; display: flex; flex-wrap: wrap; gap: 2px 6px; padding: var(--s2) var(--s3); }
-.asof { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0 8px; font-size: var(--fs-small); }
-.asof .when strong { font-size: var(--fs); font-weight: 600; }
-.asof .what { color: var(--muted); }
-.legend { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 4px; margin-left: auto; color: var(--muted); font-size: 10.5px; }
-.legend .step { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; min-width: 34px; }
-.legend .step i { display: block; width: 100%; min-width: 34px; height: 8px; border: 1px solid rgba(0, 0, 0, 0.25); }
-.legend .nodata { margin-left: 8px; min-width: 40px; }
-.details { background: var(--soft); border-radius: var(--radius); padding: 6px 16px; min-height: 64px; margin: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.details h3.details-who { margin: 0; font-size: var(--fs); font-weight: 650; }
+.map-row { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'map' 'details' 'key'; gap: var(--s3) var(--s5); }
+.map-cell { grid-area: map; min-width: 0; }
+.details { grid-area: details; min-width: 0; }
+.key { grid-area: key; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2) var(--s5); min-width: 0; }
+@media (min-width: 1000px) {
+  .map-row { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: 'map details' 'key details'; }
+  .details { align-self: start; }
+}
+/* Colour key: a thin stepped strip, drawn with the map's own colour function (see the screen), then "no data". */
+.legend { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s1) var(--s1); color: var(--muted); font-size: var(--fs-xs); }
+.legend .step { display: inline-flex; flex-direction: column; align-items: center; gap: 3px; min-width: 36px; }
+.legend .step i { display: block; width: 100%; min-width: 36px; height: 6px; border-radius: 3px; }
+.legend .nodata { margin-left: var(--s2); min-width: 44px; }
+.key-note { margin: 0; flex: 1 1 220px; color: var(--muted); font-size: var(--fs-xs); }
+/* Details: a card under the map; at 1000 pixels or more a panel at the right of it, without a box. */
+.details { background: var(--soft); border-radius: var(--radius); padding: var(--s3) var(--s4); min-height: 64px; }
+@media (min-width: 1000px) {
+  .details { background: none; border-radius: 0; padding: 0 0 0 var(--s2); }
+}
 .details p { margin: 0; }
-.details-meta { color: var(--muted); }
+.details h3.details-who { margin: 0; font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.details-ticker { color: var(--muted); font-size: var(--fs); font-weight: 500; letter-spacing: 0; }
+.details-meta { color: var(--muted); margin-top: 2px; }
 .details-empty { color: var(--muted); }
-.details-tables { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-left: auto; min-width: 0; max-width: 100%; }
-.details table { border-collapse: collapse; width: auto; }
-.details td, .details th { padding: 2px 8px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.details th { color: var(--muted); font-size: var(--fs-small); font-weight: 550; }
+.details-big { margin-top: var(--s3); display: flex; flex-direction: column; }
+.details-big-number { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
+.details-big-what { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+.details-table { width: 100%; border-collapse: collapse; margin-top: var(--s3); }
+.details-table th, .details-table td { padding: 6px 0; font-variant-numeric: tabular-nums; }
+.details-table th { text-align: left; width: 3.2em; color: var(--muted); font-weight: 500; }
+.details-table td { position: relative; text-align: right; font-weight: 600; white-space: nowrap; }
+.details-table tr.is-current th { color: var(--ink); font-weight: 700; }
+.details-table tr.is-current td { font-weight: 700; }
+/* A small bar beside each figure (a picture of the same number: the sign and the number are always written). */
+.details-table td::before, .details-table td::after { content: ''; position: absolute; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; }
+.details-table td::after { left: 0; width: 62%; background: rgba(20, 24, 31, 0.08); z-index: 0; }
+.details-table td::before { z-index: 1; background: currentColor; width: calc(31% * var(--size, 0)); left: 31%; }
+.details-table td.loss::before { left: calc(31% - 31% * var(--size, 0)); }
+.details-table td.no-data::before { display: none; }
 .caption { color: var(--ink); font-size: var(--fs-xs); margin: 4px 0 8px; }
 .list table { border-collapse: collapse; width: 100%; }
 .list-scroll { max-width: 100%; overflow-x: auto; }
@@ -135,17 +168,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .search input, .sector-pick select { padding: 0 var(--s3); }
   .search input { width: 100%; }
   .toolbar .periods { width: 100%; }
-  .toolbar-title { width: 100%; }
-  .legend { margin-left: 0; }
-  .details { padding: 6px 8px; }
-  .details-tables { margin-left: 0; flex-direction: column; width: 100%; gap: 6px; }
-  .details table { width: 100%; table-layout: fixed; }
-  .details td, .details th { padding: 2px 2px; text-align: center; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+  .toolbar { width: 100%; }
 }
-.treemap-wrap { position: relative; width: 100%; }
+.treemap-wrap { position: relative; width: 100%; border-radius: var(--radius); overflow: hidden; }
 .treemap-wrap .treemap { position: absolute; inset: 0; }
 .treemap-labels { position: absolute; inset: 0; pointer-events: none; }
-.sector-name { fill: #e8eaee; font-size: 11px; font-weight: bold; }
+.sector-name { fill: var(--ink); font-size: 11px; font-weight: 600; }
+.sector-chevron { fill: var(--muted); }
 .box-label { fill: #fff; font-weight: bold; stroke: rgba(0, 0, 0, 0.55); stroke-width: 2px; paint-order: stroke; dominant-baseline: central; }
 /* Simulator and compound screens: a settings panel at the left, the results at the right (stacked on a phone) */
 .screen-grid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 8px 28px; align-items: start; margin-top: 12px; }

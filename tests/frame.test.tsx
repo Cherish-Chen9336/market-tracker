@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../scripts/types.ts'
 import { App, CALC_NOTE, NOTE } from '../src/App.tsx'
-import { formatDay, formatRefreshed } from '../src/format.ts'
+import { OUT_OF_DATE_TEXT, formatDay, formatDayWithWeekday, formatRefreshed, maybeOutOfDate } from '../src/format.ts'
+import { MAP_GROUND, treemapOption } from '../src/heatmap/chartOption.ts'
 import { Card } from '../src/ui/Card.tsx'
 import { Disclosure } from '../src/ui/Disclosure.tsx'
 import { Segmented } from '../src/ui/Segmented.tsx'
@@ -23,6 +24,66 @@ describe('date helpers (display only)', () => {
     expect(formatRefreshed('2026-12-24T10:25:41.000Z')).toBe('24 Dec 2026 10:25 UTC')
     expect(formatRefreshed('not a time')).toBe('not a time')
   })
+
+  it('adds the weekday to a day (display only) and leaves anything that is not a real day as it came', () => {
+    expect(formatDayWithWeekday('2026-12-24')).toBe('Thu 24 Dec 2026')
+    expect(formatDayWithWeekday('2026-12-23')).toBe('Wed 23 Dec 2026')
+    expect(formatDayWithWeekday('2001-01-04')).toBe('Thu 4 Jan 2001')
+    expect(formatDayWithWeekday('2024-02-29')).toBe('Thu 29 Feb 2024')
+    expect(formatDayWithWeekday('2026-02-30')).toBe('2026-02-30')
+    expect(formatDayWithWeekday('n/a')).toBe('n/a')
+  })
+})
+
+describe('the "may be out of date" hint (New York days after the market day)', () => {
+  // Market day Thursday 24 Dec 2026. New York is 5 hours behind UTC in winter.
+  const at = (iso: string) => new Date(iso)
+  it('is absent 0 to 3 New York days after the market day and present from 4', () => {
+    expect(maybeOutOfDate('2026-12-24', at('2026-12-24T22:00:00Z'))).toBe(false)
+    expect(maybeOutOfDate('2026-12-24', at('2026-12-27T12:00:00Z'))).toBe(false) // Sunday, day 3: a normal weekend
+    expect(maybeOutOfDate('2026-12-24', at('2026-12-28T12:00:00Z'))).toBe(true) // Monday, day 4
+    expect(maybeOutOfDate('2026-12-24', at('2027-01-10T12:00:00Z'))).toBe(true)
+  })
+  it('turns at New York midnight, not at UTC midnight', () => {
+    // 28 Dec 04:59:59 UTC is still 27 Dec 23:59:59 in New York (day 3); one second later it is 28 Dec 00:00 (day 4).
+    expect(maybeOutOfDate('2026-12-24', at('2026-12-28T04:59:59Z'))).toBe(false)
+    expect(maybeOutOfDate('2026-12-24', at('2026-12-28T05:00:00Z'))).toBe(true)
+    // 27 Dec 23:30 UTC is 18:30 in New York: day 3 even though UTC is nearly 28 Dec.
+    expect(maybeOutOfDate('2026-12-24', at('2026-12-27T23:30:00Z'))).toBe(false)
+  })
+  it('does not depend on the device time zone', () => {
+    const was = process.env.TZ
+    try {
+      for (const tz of ['UTC', 'Asia/Dubai', 'Pacific/Auckland', 'America/Los_Angeles']) {
+        process.env.TZ = tz
+        expect(maybeOutOfDate('2026-12-24', at('2026-12-28T04:59:59Z')), tz).toBe(false)
+        expect(maybeOutOfDate('2026-12-24', at('2026-12-28T05:00:00Z')), tz).toBe(true)
+      }
+    } finally {
+      if (was === undefined) delete process.env.TZ
+      else process.env.TZ = was
+    }
+  })
+  it('is shown on the heatmap headline with a fixed clock: absent at 3 days, present at 4, in words, outside every heading', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const marketDay = snapshot.marketDay
+      const [y, m, d] = marketDay.split('-').map(Number)
+      const noonNy = (plus: number) => new Date(Date.UTC(y, m - 1, d + plus, 17)) // 12:00 or 13:00 in New York
+      vi.setSystemTime(noonNy(3))
+      const { unmount } = render(<App snapshot={snapshot} />)
+      expect(screen.queryByTestId('stale-hint')).toBeNull()
+      unmount()
+      vi.setSystemTime(noonNy(4))
+      render(<App snapshot={snapshot} />)
+      const hint = screen.getByTestId('stale-hint')
+      expect(hint.textContent).toBe(OUT_OF_DATE_TEXT)
+      expect(OUT_OF_DATE_TEXT).toBe('This file may be out of date.')
+      expect(hint.closest('details, h1, h2, h3, summary')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('frame', () => {
@@ -34,7 +95,7 @@ describe('frame', () => {
       open(tab)
       const text = screen.getByTestId('data-date').textContent!
       expect(text).toContain('US market close')
-      expect(text).toContain(formatDay(snapshot.marketDay))
+      expect(text).toContain(formatDayWithWeekday(snapshot.marketDay))
       expect(text).toContain('not live')
       expect(text).toContain('file refreshed ' + formatRefreshed(snapshot.refreshedAt))
     }
@@ -188,5 +249,36 @@ describe('R1 follow-ups', () => {
     expect(section.querySelector('[data-testid="details"]')!.compareDocumentPosition(screen.getByTestId('note')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     open('Simulator')
     expect(container.querySelector('main')!.contains(screen.getByTestId('note'))).toBe(true)
+  })
+})
+
+describe('M2 frame: the date line once per screen on a phone, the map on the page colour', () => {
+  const open = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  it('marks the top-bar copy as the headline duplicate on the heatmap only, and carries the refresh time to the sources line there', () => {
+    render(<App snapshot={snapshot} />)
+    expect(screen.getByTestId('data-date').className).toContain('in-headline')
+    expect(screen.getByTestId('sources').textContent).toContain('File refreshed ' + formatRefreshed(snapshot.refreshedAt))
+    // the headline holds the market day once
+    expect(screen.getByTestId('map-asof').textContent).toContain(formatDayWithWeekday(snapshot.marketDay))
+    open('Simulator')
+    expect(screen.getByTestId('data-date').className).not.toContain('in-headline')
+    expect(screen.getByTestId('sources').textContent).not.toContain('File refreshed')
+    open('Compound interest')
+    expect(screen.queryByTestId('data-date')).toBeNull()
+  })
+  it('keeps the top-bar date and refresh time when no data is loaded', () => {
+    render(<App />)
+    expect(screen.getByTestId('data-date').className).not.toContain('in-headline')
+    expect(screen.getByTestId('data-date').textContent).toContain('no data loaded')
+  })
+  it('draws the map on the page colour: ground, box borders and sector captions', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    const bg = /--bg: (#[0-9a-f]{6})/.exec(css)![1]
+    expect(css).toMatch(/--map-ground: var\(--bg\)/)
+    expect(MAP_GROUND).toBe(bg)
+    const opt = JSON.stringify(treemapOption([]))
+    expect(opt).not.toContain('#111418')
+    expect(opt).toContain(MAP_GROUND)
+    expect(css).toMatch(/\.sector-name\s*\{[^}]*fill:\s*var\(--ink\)/)
   })
 })
