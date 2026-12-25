@@ -661,3 +661,22 @@ next trading day's close, so the 5% tier buys on 2022-01-05 at 94. Rows:
 - Equal tiers, buy once, 50% on the start day: 50,000 bought on the start day (it stays 50,000 at 100); the dip money is
   the other 50,000 and the 5% tier is 20% of that = 10,000 bought at 94: 50,000 + 10,000 x 100/94 + 40,000 cash =
   **100,638.29787234**, cash left 40,000, two purchases.
+
+## 12. The index's own price change (the heatmap headline)
+
+The heatmap's headline shows one figure: how much the S&P 500 index itself moved, on **price only**, over the selected
+period. It describes what happened in a stated past period. It is not advice and not a forecast.
+
+**Rule.** Change = (price-only index level on the market day) / (price-only index level on the period's start day) - 1,
+shown as a signed percentage. The start day is exactly the one the page already uses for every company's change in that
+period (for 1D the trading day before the market day; for the others the trading day on or just before the calendar date
+that far back). The price-only level is the index without dividends (the same series the dip signals use), never the
+dividends-reinvested level that the simulator values by default, so this figure is not the simulator's return.
+
+**Limits.** Only the percentage is shown, not the level. No dividends, taxes, fees or inflation. If the start day is
+missing, or the index has no level (or no positive level) on the start day or on the market day, the page shows "n/a",
+never a number.
+
+**E12.** (Invented numbers.) The price-only level is 7,000.00 on the start day and 7,070.00 on the market day:
+7,070 / 7,000 - 1 = 0.01, so the figure is **+1.00%**. With a level of 6,930.00 on the market day the figure is
+6,930 / 7,000 - 1 = -0.01, **-1.00%**. With no level on the start day, or no start day: **n/a**.

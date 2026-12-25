@@ -89,9 +89,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .explain p { margin: 6px 0; }
 /* Heatmap screen */
 .heat-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3) var(--s5); margin: var(--s3) 0 var(--s4); }
-/* The headline: title, (room for the index figure in a later step), the date line and the period line. */
+/* The headline: title, the index's own price-only change (large), the date line and the period line. */
 .headline { flex: 1 1 280px; min-width: 0; }
 .headline-title { display: block; font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; }
+.headline-figure { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s3); margin: var(--s1) 0 0; }
+.headline-number { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+@media (min-width: 700px) { .headline-number { font-size: var(--fs-xxl); } }
+.headline-tag { color: var(--muted); font-size: var(--fs-lg); }
 .headline .when { margin: var(--s1) 0 0; font-size: var(--fs); }
 .headline .what { margin: 2px 0 0; color: var(--muted); font-size: var(--fs); }
 .stale-hint { display: inline-block; margin: var(--s2) 0 0; padding: 2px var(--s3); border-radius: var(--pill); background: var(--soft); color: var(--ink); font-size: var(--fs-xs); font-weight: 600; }
@@ -144,7 +148,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .map-cell { grid-area: map; min-width: 0; }
 .details { grid-area: details; min-width: 0; }
 .key { grid-area: key; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2) var(--s5); min-width: 0; }
-@media (min-width: 1000px) {
+@media (min-width: 1300px) {
   .map-row { grid-template-columns: minmax(0, 1fr) 260px; grid-template-areas: 'map details' 'key details'; }
   .details { align-self: start; }
 }
@@ -154,9 +158,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .legend .step i { display: block; width: 100%; min-width: 36px; height: 6px; border-radius: 3px; }
 .legend .nodata { margin-left: var(--s2); min-width: 44px; }
 .key-note { margin: 0; flex: 1 1 220px; color: var(--muted); font-size: var(--fs-xs); }
-/* Details: a card under the map; at 1000 pixels or more a panel at the right of it, without a box. */
+/* Details: a card under the map; at 1300 pixels or more a panel at the right of it, without a box. */
 .details { background: var(--soft); border-radius: var(--radius); padding: var(--s3) var(--s4); min-height: 64px; }
-@media (min-width: 1000px) {
+@media (min-width: 1300px) {
   .details { background: none; border-radius: 0; padding: 0 0 0 var(--s2); }
 }
 .details p { margin: 0; }

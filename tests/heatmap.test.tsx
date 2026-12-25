@@ -973,3 +973,42 @@ describe('the browse panel as a real modal (fix round)', () => {
     expect(block).toMatch(/\.browse-top input\s*\{[^}]*font-size:\s*16px/)
   })
 })
+
+describe('the headline index figure (step M4)', () => {
+  const figure = () => screen.getByTestId('headline-figure')
+  it('shows the index\'s price-only change for the period, large, with sign, a "price only" label and the title kept as "S&P 500"', () => {
+    render(<App snapshot={snapshot} />)
+    expect(screen.getByTestId('map-asof').querySelector('.headline-title')!.textContent).toBe('S&P 500')
+    const want = signedPercent(snapshot.index.at(-1)!.priceLevel / snapshot.index.at(-2)!.priceLevel - 1)
+    expect(screen.getByTestId('headline-number').textContent).toBe(want)
+    expect(want).toMatch(/^[+-]/)
+    expect(visibleText(figure())).toBe(`${want} price only`)
+    expect(figure().textContent).toContain('S&P 500, price only, 1-day change')
+    expect(figure().closest('h1,h2,h3')).toBeNull()
+  })
+  it('follows the period, and says n/a (no number) where the fixture has no start level (5Y, 10Y)', () => {
+    render(<App snapshot={snapshot} />)
+    const level = (d: string) => snapshot.index.find((r) => r.date === d)!.priceLevel
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '1Y' }))
+    expect(screen.getByTestId('headline-number').textContent).toBe(signedPercent(level(snapshot.marketDay) / level(snapshot.periodStarts['1Y']!) - 1))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '5Y' }))
+    expect(screen.getByTestId('headline-number').textContent).toBe('n/a')
+    expect(figure().textContent).not.toMatch(/\d%/)
+  })
+  it('says n/a when the start day is missing, and uses the price-only level, not the dividends-reinvested one', () => {
+    const missing = { ...snapshot, periodStarts: { ...snapshot.periodStarts, '1D': null } }
+    render(<App snapshot={missing} />)
+    expect(screen.getByTestId('headline-number').textContent).toBe('n/a')
+    cleanup()
+    const idx = snapshot.index.map((r, i, a) => (i === a.length - 1 ? { ...r, level: r.level * 2 } : r))
+    render(<App snapshot={{ ...snapshot, index: idx }} />)
+    const want = signedPercent(snapshot.index.at(-1)!.priceLevel / snapshot.index.at(-2)!.priceLevel - 1)
+    expect(screen.getByTestId('headline-number').textContent).toBe(want)
+  })
+  it('puts the side panel at 1300 pixels, not 1000: narrower windows keep the details as a card under the map', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).toMatch(/@media \(min-width: 1300px\) \{\s*\.map-row \{[^}]*260px/)
+    expect(css).toMatch(/@media \(min-width: 1300px\) \{\s*\.details \{ background: none/)
+    expect(css).not.toMatch(/min-width: 1000px/)
+  })
+})

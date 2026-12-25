@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PERIOD_KEYS, type PeriodKey } from '../../scripts/periods.ts'
 import type { Snapshot, SnapshotCompany } from '../../scripts/types.ts'
+import { indexPriceChange } from '../calc/indexChange.ts'
 import { OUT_OF_DATE_TEXT, formatDayWithWeekday, maybeOutOfDate } from '../format.ts'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { Segmented } from '../ui/Segmented.tsx'
@@ -85,6 +86,8 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const shareLabel = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
   const scale = COLOUR_SCALE[period]
   const showMembers = period === '5Y' || period === '10Y'
+  // The index's own price-only change for the period (one new calculation, src/calc/indexChange.ts); n/a when a level or the start day is missing.
+  const indexChange = useMemo(() => indexPriceChange(snapshot.index, snapshot.periodStarts[period], snapshot.marketDay), [snapshot, period])
 
   // The map is as tall as the window allows, using the real space above the map and the real space under it (details, caption, note).
   // A change is acted on at most once every 150 ms (each change rebuilds the chart).
@@ -166,7 +169,15 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
       <div className="heat-head">
         <div className="headline" ref={asofRef} data-testid="map-asof">
           <span className="headline-title">S&amp;P 500</span>
-          {/* Room for the index's own figure (a later step) sits between the title and the date line. */}
+          <p className="headline-figure" data-testid="headline-figure">
+            <span className="sr-only">S&amp;P 500, price only, {PERIOD_WORDS[period]} change: </span>
+            <span className="headline-number" style={{ color: changeColour(indexChange) }} data-testid="headline-number">
+              {indexChange === null ? 'n/a' : signedPercent(indexChange)}
+            </span>{' '}
+            <span className="headline-tag" aria-hidden="true">
+              price only
+            </span>
+          </p>
           <p className="when">
             <strong>US market close · {formatDayWithWeekday(snapshot.marketDay)} · not live</strong>
           </p>
