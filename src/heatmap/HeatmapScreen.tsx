@@ -6,7 +6,9 @@ import { Disclosure } from '../ui/Disclosure.tsx'
 import { Segmented } from '../ui/Segmented.tsx'
 import { COLOUR_SCALE, NO_DATA_COLOUR, colourFor, mapTitle, signedPercent } from './colors.ts'
 import { HeatmapChart } from './HeatmapChart.tsx'
-import { buildTree, searchCompanies, sectorsOf, sortCompanies, type LeafInfo, type SortKey } from './model.ts'
+import { SearchOrBrowse } from './BrowsePanel.tsx'
+import { GainsLosses } from './GainsLosses.tsx'
+import { buildTree, sectorsOf, type LeafInfo } from './model.ts'
 
 const PHONE_WIDTH = 700
 const PHONE_MAP_HEIGHT = 480
@@ -14,7 +16,6 @@ const MIN_MAP_HEIGHT = 430
 /** Room kept for the one details row under the map (it keeps this height whether or not a company is picked). */
 const DETAILS_ROW_HEIGHT = 64
 const RESIZE_DELAY_MS = 150
-const MAX_RESULTS = 8
 
 const PERIOD_WORDS: Record<PeriodKey, string> = {
   '1D': '1-day',
@@ -59,16 +60,12 @@ function computeLayout(mapTop: number | null, below: number | null = null): { na
 export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapshot; noteSlot?: ReactNode }) {
   const [period, setPeriod] = useState<PeriodKey>('1D')
   const [zoom, setZoom] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
-  const [resultsOpen, setResultsOpen] = useState(true)
+  const [browseOpen, setBrowseOpen] = useState(false)
   const [hovered, setHovered] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const [sortKey, setSortKey] = useState<SortKey>('share')
-  const [descending, setDescending] = useState(true)
   const [layout, setLayout] = useState(() => (typeof window === 'undefined' ? { narrow: false, height: 600 } : computeLayout(null)))
   const mapRef = useRef<HTMLDivElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
-  const searchAreaRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const asofRef = useRef<HTMLDivElement>(null)
   const detailsRef = useRef<HTMLDivElement>(null)
@@ -80,8 +77,6 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const byTicker = useMemo(() => new Map(snapshot.companies.map((c) => [c.ticker, c])), [snapshot])
   const tree = useMemo(() => buildTree(snapshot, period, zoom), [snapshot, period, zoom])
   const sectors = useMemo(() => sectorsOf(snapshot), [snapshot])
-  const results = useMemo(() => searchCompanies(snapshot.companies, query), [snapshot, query])
-  const list = useMemo(() => sortCompanies(snapshot.companies, sortKey, descending, period), [snapshot, sortKey, descending, period])
   // A picked company wins over a hover: hovering only shows details while nothing is picked.
   const shown = byTicker.get(selected ?? hovered ?? '')
   const shareLabel = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
@@ -133,21 +128,6 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
     return () => cancelAnimationFrame(frame)
   }, [scrollTick, layout.height])
 
-  // Typing opens the result list again after a pick or an Escape.
-  useEffect(() => {
-    setResultsOpen(true)
-  }, [query])
-
-  // A press outside the search area closes the result list (a keyboard move out is handled by the area's blur).
-  useEffect(() => {
-    if (!resultsOpen) return
-    const onDown = (e: Event) => {
-      if (searchAreaRef.current && e.target instanceof Node && !searchAreaRef.current.contains(e.target)) setResultsOpen(false)
-    }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
-  }, [resultsOpen])
-
   const pick = (c: SnapshotCompany | LeafInfo) => {
     setSelected(c.ticker)
     // A hover would otherwise keep winning over the company that was just picked (search, list, keyboard).
@@ -156,16 +136,6 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
     scrollPending.current = Date.now()
     setScrollTick((n) => n + 1)
   }
-  const sortBy = (key: SortKey) => {
-    if (key === sortKey) setDescending(!descending)
-    else {
-      setSortKey(key)
-      setDescending(key !== 'name')
-    }
-  }
-  const ariaSort = (key: SortKey) => (key === sortKey ? (descending ? 'descending' : 'ascending') : undefined)
-  const arrow = (key: SortKey) => (key === sortKey ? (descending ? ' \u25BE' : ' \u25B4') : '')
-
   return (
     <section className="heatmap" aria-label="Heatmap">
       <div className="heat-head">
@@ -196,64 +166,16 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
               ))}
             </select>
           </label>
-          <div
-            className="search"
-            ref={searchAreaRef}
-            onBlur={(e) => {
-              if (e.relatedTarget instanceof Node && !e.currentTarget.contains(e.relatedTarget)) setResultsOpen(false)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && query.trim() !== '' && resultsOpen) {
-                setResultsOpen(false)
-                searchRef.current?.focus()
-              }
-            }}
-          >
-            <label htmlFor="company-search" className="sr-only">
-              Find a company (ticker or name)
-            </label>
-            <input
-              id="company-search"
-              ref={searchRef}
-              type="search"
-              value={query}
-              placeholder="Search ticker or name"
-              autoComplete="off"
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && resultsOpen && results[0]) {
-                  pick(results[0])
-                  setResultsOpen(false)
-                }
-              }}
-            />
-            <div className="sr-only" role="status" aria-live="polite" data-testid="search-status">
-              {query.trim() !== '' && resultsOpen ? (results.length === 0 ? 'No companies found.' : `${results.length} ${results.length === 1 ? 'company' : 'companies'} found.`) : ''}
-            </div>
-            {query.trim() !== '' && resultsOpen && (
-              <ul aria-label="Search results" data-testid="search-results">
-                {results.length === 0 && <li>No company found.</li>}
-                {results.slice(0, MAX_RESULTS).map((c) => (
-                  <li key={c.ticker}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pick(c)
-                        setResultsOpen(false)
-                        searchRef.current?.focus({ preventScroll: true })
-                      }}
-                    >
-                      <span>
-                        {c.ticker} - {c.name}
-                      </span>
-                      <strong>{signedPercent(c.changes[period])}</strong> <span>({period})</span>
-                    </button>
-                  </li>
-                ))}
-                {results.length > MAX_RESULTS && <li className="more">and {results.length - MAX_RESULTS} more: type more letters to narrow the list.</li>}
-              </ul>
-            )}
-          </div>
+          <SearchOrBrowse
+            companies={snapshot.companies}
+            period={period}
+            shareLabel={shareLabel}
+            members={showMembers ? MEMBERS_CAPTION : null}
+            open={browseOpen}
+            onOpenChange={setBrowseOpen}
+            onPick={pick}
+            triggerRef={triggerRef}
+          />
         </div>
       </div>
 
@@ -298,7 +220,15 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
               </table>
             </>
           ) : (
-            <p className="details-empty">Pick a box, a search result or a list row to see the details here.</p>
+            <GainsLosses
+              companies={snapshot.companies}
+              period={period}
+              periodWords={PERIOD_WORDS[period]}
+              count={layout.narrow ? 3 : 5}
+              members={showMembers ? MEMBERS_CAPTION : null}
+              onPick={pick}
+              onBrowse={() => setBrowseOpen(true)}
+            />
           )}
         </div>
 
@@ -333,52 +263,6 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
       {noteSlot}
 
       <div className="stack">
-        <Disclosure summary={`All companies (${snapshot.companies.length})`} className="all-companies">
-          {showMembers && <p className="caption">{MEMBERS_CAPTION}</p>}
-          <div className="list">
-            <div className="list-scroll">
-              <table data-testid="company-list">
-                <thead>
-                  <tr>
-                    <th scope="col" aria-sort={ariaSort('name')}>
-                      <button type="button" onClick={() => sortBy('name')}>
-                        Company{arrow('name')}
-                      </button>
-                    </th>
-                    <th scope="col">Sector</th>
-                    <th scope="col" title={shareLabel} aria-sort={ariaSort('share')}>
-                      <button type="button" onClick={() => sortBy('share')}>
-                        Share{arrow('share')}
-                      </button>
-                    </th>
-                    <th scope="col" aria-sort={ariaSort('change')}>
-                      <button type="button" onClick={() => sortBy('change')}>
-                        Change ({period}){arrow('change')}
-                      </button>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((c) => (
-                    <tr key={c.ticker} aria-selected={c.ticker === selected}>
-                      <th scope="row">
-                        <button type="button" onClick={() => pick(c)}>
-                          {c.ticker} <span className="name">{c.name}</span>
-                        </button>
-                      </th>
-                      <td>{c.sector}</td>
-                      <td>{c.share.toFixed(2)}%</td>
-                      <td style={{ color: c.changes[period] === null ? undefined : c.changes[period]! > 0 ? 'var(--gain)' : c.changes[period]! < 0 ? 'var(--loss)' : undefined }}>
-                        {signedPercent(c.changes[period])}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </Disclosure>
-
         <Disclosure summary="Learn more: how to read this map" className="learn-more">
           <div className="explain">
             <p>

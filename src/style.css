@@ -99,11 +99,41 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .toolbar .periods { flex: 0 1 auto; }
 .sector-pick select { font: inherit; min-height: var(--control); padding: 0 var(--s4); max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); transition: border-color var(--fade) ease; }
 .search { position: relative; margin-left: auto; }
-.search input { display: block; width: 240px; max-width: 100%; min-height: var(--control); padding: 0 var(--s4); font: inherit; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); }
-.search ul { position: absolute; right: 0; top: calc(100% + 4px); z-index: 4; list-style: none; margin: 0; padding: 4px; width: 340px; max-width: calc(100vw - 2 * var(--pad)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(20, 24, 31, 0.14); }
-.search li { padding: 0; }
-.search li.more, .search li:only-child:not(:has(button)) { padding: 6px 8px; color: var(--muted); font-size: var(--fs-small); }
-.search li button { width: 100%; text-align: left; border: 0; border-radius: var(--s3); margin: 0; display: flex; flex-wrap: wrap; gap: 2px 6px; padding: var(--s2) var(--s3); }
+/* "Search or browse": a button shaped like a field; it opens the panel below, only when asked. */
+.search-trigger { display: inline-flex; align-items: center; gap: var(--s2); width: 240px; max-width: 100%; min-height: var(--control); padding: 0 var(--s4); font: inherit; color: var(--muted); text-align: left; justify-content: flex-start; }
+.search-icon { flex: none; }
+.browse-panel { position: absolute; right: 0; top: calc(100% + var(--s2)); z-index: 10; display: flex; flex-direction: column; width: min(560px, calc(100vw - 2 * var(--pad) - var(--s5))); max-height: min(70vh, 620px); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(20, 24, 31, 0.16); }
+.browse-top { display: flex; gap: var(--s2); align-items: center; }
+.browse-top input { flex: 1 1 auto; min-width: 0; min-height: var(--control); padding: 0 var(--s4); font: inherit; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); }
+.browse-close { flex: none; width: var(--control); padding: 0; font-size: var(--fs-lg); line-height: 1; }
+.browse-sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s3) 0; }
+.browse-sort-label { color: var(--muted); font-size: var(--fs-xs); }
+.browse-sort button { min-height: 36px; padding: 0 var(--s3); font-size: var(--fs); }
+.browse-sort button[aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 650; }
+.browse-members { margin: 0 0 var(--s2); color: var(--muted); }
+.browse-list { list-style: none; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
+.browse-list li { border-top: 1px solid var(--line); }
+.browse-none { padding: var(--s3) 0; color: var(--muted); }
+.browse-row { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) 12em 4.5em 5.5em; align-items: baseline; gap: var(--s2); width: 100%; min-height: 44px; padding: 6px var(--s1); border: 0; border-radius: var(--s2); background: none; text-align: left; font-variant-numeric: tabular-nums; }
+.browse-row:hover { background: var(--soft); }
+.b-ticker { font-weight: 650; }
+.b-name, .b-sector { color: var(--muted); overflow-wrap: anywhere; }
+.b-share, .b-change { text-align: right; }
+.b-change { font-weight: 600; }
+/* Largest gains and losses (shown while nothing is picked) */
+.gains-losses { display: flex; flex-direction: column; gap: var(--s3); }
+.gl-title { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.gl-list { list-style: none; margin: 0; padding: 0; }
+.gl-list li { border-top: 1px solid var(--line); }
+.gl-none { padding: var(--s2) 0; color: var(--muted); }
+.gl-row { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) auto; align-items: baseline; gap: var(--s2); width: 100%; min-height: 36px; padding: 4px var(--s1); border: 0; border-radius: var(--s2); background: none; text-align: left; font-variant-numeric: tabular-nums; }
+.gl-row:hover { background: rgba(20, 24, 31, 0.03); }
+.gl-ticker { font-weight: 650; }
+.gl-name { color: var(--muted); overflow-wrap: anywhere; }
+.gl-change { font-weight: 600; text-align: right; }
+.gl-foot { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.gl-browse { align-self: flex-start; border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0 var(--s1); min-height: 36px; }
+.gl-browse:hover:not(:disabled) { background: none; text-decoration: underline; }
 .map-row { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'map' 'details' 'key'; gap: var(--s3) var(--s5); }
 .map-cell { grid-area: map; min-width: 0; }
 .details { grid-area: details; min-width: 0; }
@@ -127,7 +157,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .details h3.details-who { margin: 0; font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
 .details-ticker { color: var(--muted); font-size: var(--fs); font-weight: 500; letter-spacing: 0; }
 .details-meta { color: var(--muted); margin-top: 2px; }
-.details-empty { color: var(--muted); }
 .details-big { margin-top: var(--s3); display: flex; flex-direction: column; }
 .details-big-number { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
 .details-big-what { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
@@ -144,29 +173,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .details-table td.loss::before { left: calc(31% - 31% * var(--size, 0)); }
 .details-table td.no-data::before { display: none; }
 .caption { color: var(--ink); font-size: var(--fs-xs); margin: 4px 0 8px; }
-.list table { border-collapse: collapse; width: 100%; }
-.list-scroll { max-width: 100%; overflow-x: auto; }
-.list td, .list th { padding: 4px 6px; text-align: right; font-variant-numeric: tabular-nums; }
-.list thead th button { border: 0; border-radius: var(--s2); background: none; font-weight: 650; padding: 2px 4px; min-height: 32px; margin: 0 -4px; }
-.list th[scope='row'], .list td:nth-child(2), .list thead th:first-child, .list thead th:nth-child(2) { text-align: left; }
-.list th[scope='row'] button { border: none; border-radius: var(--s2); background: none; text-align: left; min-height: 32px; padding: 2px 4px; font-weight: bold; }
-.list tbody tr { border-bottom: 1px solid var(--line); }
-.name { font-weight: normal; }
 /* When the eight period buttons cannot fit one row, make two even rows of four. */
 @media (max-width: 359px) {
   .toolbar .periods.segmented { display: grid; grid-template-columns: repeat(4, 1fr); border-radius: 22px; }
   .toolbar .periods.segmented button { min-width: 0; padding: 0; }
 }
 @media (max-width: 700px) {
-  .list td:nth-child(2), .list thead th:nth-child(2) { display: none; }
-  /* The full name wraps under the ticker, small, so it stays readable and in the accessible name. */
-  .list th[scope='row'] button { display: block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-  .list .name { display: block; font-size: 11px; color: var(--muted); line-height: 1.25; }
   .sector-pick { flex: 0 1 130px; min-width: 0; }
   .sector-pick select { width: 100%; }
   .search { margin-left: 0; flex: 1 1 190px; }
-  .search input, .sector-pick select { padding: 0 var(--s3); }
-  .search input { width: 100%; }
+  .sector-pick select { padding: 0 var(--s3); }
+  .search-trigger { width: 100%; padding: 0 var(--s3); }
   .toolbar .periods { width: 100%; }
   .toolbar { width: 100%; }
 }
@@ -263,9 +280,21 @@ table.results td.plan-message { text-align: left; color: var(--muted); }
 /* 16-pixel typing fields on a phone, so an iPhone does not zoom the page when one is focused. */
 @media (max-width: 699px) {
   .segmented button { padding: 0 var(--s1); min-width: 36px; }
-  input, select, textarea, .inputs input, .inputs select, .search input, .sector-pick select { font-size: 16px; }
+  input, select, textarea, .inputs input, .inputs select, .browse-top input, .sector-pick select { font-size: 16px; }
 }
 /* Motion: nothing moves for a person whose device asks for less motion. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* The browse panel on a phone fills the screen: typing field and sort choices stay at the top, the list scrolls; the sector is read out but not drawn. */
+@media (max-width: 699px) {
+  .browse-panel { position: fixed; inset: 0; z-index: 30; width: auto; max-height: none; height: 100%; border: 0; border-radius: 0; box-shadow: none; padding: var(--s3) var(--pad) 0; }
+  .browse-row { grid-template-columns: minmax(0, 1fr) 4.5em 5.5em; row-gap: 0; }
+  .b-ticker { grid-column: 1; grid-row: 1; }
+  .b-name { grid-column: 1; grid-row: 2; font-size: var(--fs-xs); }
+  .b-share { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .b-change { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+  .b-sector { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .browse-row { position: relative; min-height: 52px; }
 }

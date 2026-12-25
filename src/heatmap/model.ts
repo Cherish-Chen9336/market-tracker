@@ -96,3 +96,26 @@ export function sortCompanies(companies: SnapshotCompany[], key: SortKey, descen
     return dir * (x - y) || a.ticker.localeCompare(b.ticker)
   })
 }
+
+export interface LargestMoves {
+  /** Companies with a change above zero, the biggest first. */
+  gains: SnapshotCompany[]
+  /** Companies with a change below zero, the biggest fall first. */
+  losses: SnapshotCompany[]
+  /** How many companies have no change for this period; they are in neither list. */
+  noData: number
+}
+
+/**
+ * The largest gains and losses of one period, picked from the changes that already exist (nothing is worked out here).
+ * A gain is a change above zero, a loss below zero; companies at exactly zero or without data are left out. Equal changes are ordered
+ * by the larger share, then by ticker. At most `count` of each; always the whole index, whatever the map is zoomed to.
+ */
+export function largestMoves(companies: SnapshotCompany[], period: PeriodKey, count: number): LargestMoves {
+  const tie = (a: SnapshotCompany, b: SnapshotCompany) => b.share - a.share || (a.ticker < b.ticker ? -1 : a.ticker > b.ticker ? 1 : 0)
+  const withChange = companies.filter((c) => c.changes[period] !== null && Number.isFinite(c.changes[period]))
+  const ch = (c: SnapshotCompany) => c.changes[period] as number
+  const gains = withChange.filter((c) => ch(c) > 0).sort((a, b) => ch(b) - ch(a) || tie(a, b))
+  const losses = withChange.filter((c) => ch(c) < 0).sort((a, b) => ch(a) - ch(b) || tie(a, b))
+  return { gains: gains.slice(0, count), losses: losses.slice(0, count), noData: companies.length - withChange.length }
+}

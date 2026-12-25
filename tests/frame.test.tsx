@@ -200,7 +200,7 @@ describe('the note is a plain line outside every heading', () => {
     expect(css).not.toMatch(/note-bar/)
     expect(css).not.toMatch(/--note-h/)
     expect(css).not.toMatch(/scroll-padding-bottom/)
-    expect(css).not.toMatch(/position:\s*fixed/)
+    expect(css).not.toMatch(/\.note-line[^}]*position:\s*fixed/)
     expect(css).toMatch(/\.note-line\s*\{[^}]*\}/)
   })
 })
@@ -238,7 +238,7 @@ describe('R1 follow-ups', () => {
 
   it('uses 16-pixel typing fields on a phone', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    const phone = css.slice(css.lastIndexOf('@media (max-width: 699px)'))
+    const phone = css.split('@media ').filter((b) => b.startsWith('(max-width: 699px)')).join('\n')
     expect(phone).toMatch(/input, select[^}]*font-size:\s*16px/)
   })
 

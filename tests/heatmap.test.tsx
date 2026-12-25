@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PERIOD_KEYS } from '../scripts/periods.ts'
-import type { Snapshot } from '../scripts/types.ts'
+import type { Snapshot, SnapshotCompany } from '../scripts/types.ts'
 import { App } from '../src/App.tsx'
 import { formatDayWithWeekday } from '../src/format.ts'
 import { COLOUR_SCALE, NO_DATA_COLOUR, ZERO_COLOUR, colourFor, mapTitle, shortPercent, signedPercent } from '../src/heatmap/colors.ts'
 import { legendLabel } from '../src/heatmap/HeatmapScreen.tsx'
-import { buildTree, labelFontSize, searchCompanies, sortCompanies } from '../src/heatmap/model.ts'
+import { browseRows as browseOrder } from '../src/heatmap/BrowsePanel.tsx'
+import { buildTree, labelFontSize, largestMoves, searchCompanies, sortCompanies } from '../src/heatmap/model.ts'
 
 // The chart itself needs a real browser; here it is replaced by a stand-in that shows the data it was given.
 vi.mock('../src/heatmap/HeatmapChart.tsx', () => ({
@@ -28,6 +29,21 @@ const snapshot = JSON.parse(readFileSync('tests/fixtures/sample-heatmap.json', '
 afterEach(cleanup)
 
 const chartTree = () => JSON.parse(screen.getByTestId('chart-data').textContent!) as ReturnType<typeof buildTree>
+
+// "Search or browse": the field that opens the panel, the panel's typing field, its rows, and a short way to pick a company by typing.
+const trigger = () => screen.getByRole('button', { name: 'Search or browse' })
+const openBrowse = () => {
+  fireEvent.click(trigger())
+  return screen.getByTestId('browse-panel')
+}
+const browseBox = () => screen.getByLabelText('Find a company (ticker or name)') as HTMLInputElement
+const browseRows = () => within(screen.getByTestId('browse-list')).queryAllByRole('button')
+const rowTicker = (row: HTMLElement) => row.querySelector('.b-ticker')!.textContent
+const pickBySearch = (text: string) => {
+  openBrowse()
+  fireEvent.change(browseBox(), { target: { value: text } })
+  fireEvent.keyDown(browseBox(), { key: 'Enter' })
+}
 
 describe('chart data', () => {
   it('gives the chart the snapshot weights, each company under its own sector', () => {
@@ -100,10 +116,11 @@ describe('heatmap screen', () => {
   it('finds the smallest company by keyboard alone and shows its signed change', () => {
     render(<App snapshot={snapshot} />)
     const smallest = [...snapshot.companies].sort((a, b) => a.share - b.share)[0]
-    const box = screen.getByLabelText('Find a company (ticker or name)')
+    // The keyboard route: Down arrow on the field opens the panel, the typing field takes the name, Enter picks the first row.
+    fireEvent.keyDown(trigger(), { key: 'ArrowDown' })
+    const box = browseBox()
     fireEvent.change(box, { target: { value: smallest.name } })
-    const results = within(screen.getByTestId('search-results'))
-    const row = results.getByRole('button')
+    const row = browseRows()[0]
     expect(row.textContent).toContain(smallest.ticker)
     expect(row.textContent).toContain(signedPercent(smallest.changes['1D']))
     fireEvent.keyDown(box, { key: 'Enter' })
@@ -124,32 +141,33 @@ describe('heatmap screen', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '10Y' }))
     expect(screen.getByTestId('members-caption').textContent).toContain("today's index members")
     expect(screen.getAllByText('no data').length).toBeGreaterThan(0)
-    // The words "no data" are in the company's own Change cell, not only in the legend.
+    // The words "no data" are in the company's own row, not only in the legend.
     const missing = snapshot.companies.find((c) => c.changes['10Y'] === null)!
     expect(missing).toBeTruthy()
-    fireEvent.click(screen.getByText(/^All companies/))
-    const row = within(screen.getByTestId('company-list')).getAllByRole('row').find((r) => r.textContent!.startsWith(missing.ticker))!
-    expect(within(row).getAllByRole('cell').at(-1)!.textContent).toBe('no data')
+    openBrowse()
+    const row = browseRows().find((r) => rowTicker(r) === missing.ticker)!
+    expect(row.querySelector('.b-change')!.textContent).toBe('no data')
     unmount()
     render(<App snapshot={snapshot} isSample />)
     expect(screen.getByTestId('sample-banner').textContent).toBe('SAMPLE DATA - not real figures')
   })
 
-  it('zooms to one sector and the list sorts by weight, change and name', () => {
+  it('zooms to one sector and the browse panel sorts by share, change and name', () => {
     render(<App snapshot={snapshot} />)
     const sector = screen.getByLabelText('Sector') as HTMLSelectElement
     fireEvent.change(sector, { target: { value: 'Utilities' } })
     expect(chartTree().map((s) => s.name)).toEqual(['Utilities'])
     fireEvent.change(sector, { target: { value: '' } })
     expect(chartTree().length).toBeGreaterThan(5)
-    const first = () => within(screen.getByTestId('company-list')).getAllByRole('row')[1].textContent
+    openBrowse()
+    const first = () => rowTicker(browseRows()[0])
     const top = [...snapshot.companies].sort((a, b) => b.share - a.share)[0]
-    expect(first()).toContain(top.ticker)
-    const heading = (name: RegExp) => screen.getByRole('columnheader', { name })
-    fireEvent.click(within(heading(/^Company/)).getByRole('button'))
-    expect(first()).toContain([...snapshot.companies].sort((a, b) => a.name.localeCompare(b.name))[0].name)
-    fireEvent.click(within(heading(/^Change/)).getByRole('button'))
-    expect(first()).toContain(sortCompanies(snapshot.companies, 'change', true, '1D')[0].ticker)
+    expect(first()).toBe(top.ticker)
+    const sort = (name: RegExp) => within(screen.getByRole('group', { name: 'Sort by' })).getByRole('button', { name })
+    fireEvent.click(sort(/^A to Z/))
+    expect(browseRows()[0].textContent).toContain([...snapshot.companies].sort((a, b) => a.name.localeCompare(b.name))[0].name)
+    fireEvent.click(sort(/^Change/))
+    expect(first()).toBe(sortCompanies(snapshot.companies, 'change', true, '1D')[0].ticker)
   })
 
   it('search finds by ticker or name, any size', () => {
@@ -189,12 +207,13 @@ describe('review fixes', () => {
   it('labels the share precisely (rescaled to 100, from the fund weights) and never calls it the fund weight', () => {
     render(<App snapshot={snapshot} />)
     const label = `Share of the S&P 500 (from SPY fund weights, as of ${snapshot.weightsAsOf}; sums to 100%)`
-    const shareHeading = screen.getByRole('columnheader', { name: /^Share/ })
-    expect(shareHeading.getAttribute('title')).toBe(label)
-    expect(screen.queryByRole('columnheader', { name: /weight/i })).toBeNull()
-    fireEvent.change(screen.getByLabelText('Find a company (ticker or name)'), { target: { value: snapshot.companies[0].ticker } })
-    fireEvent.keyDown(screen.getByLabelText('Find a company (ticker or name)'), { key: 'Enter' })
-    // The details row shows the short word "Share"; the full wording is on the Share heading and in "Learn more".
+    openBrowse()
+    const shareChoice = within(screen.getByRole('group', { name: 'Sort by' })).getByRole('button', { name: /^Share/ })
+    expect(shareChoice.getAttribute('title')).toBe(label)
+    expect(screen.queryByRole('button', { name: /weight/i })).toBeNull()
+    fireEvent.change(browseBox(), { target: { value: snapshot.companies[0].ticker } })
+    fireEvent.keyDown(browseBox(), { key: 'Enter' })
+    // The details row shows the short word "Share"; the full wording is on the Share sort choice and in "Learn more".
     expect(screen.getByTestId('details').textContent).toMatch(/Share \d/)
     expect(screen.getByTestId('details').textContent).not.toContain('SPY fund weight')
     expect(screen.getByText('Learn more: how to read this map').closest('details')!.textContent).toContain(label.charAt(0).toLowerCase() + label.slice(1))
@@ -210,16 +229,14 @@ describe('review fixes', () => {
     const b = snapshot.companies[1]
     fireEvent.click(screen.getByTestId('hover-' + a.ticker))
     expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(a.ticker)
-    const box = screen.getByLabelText('Find a company (ticker or name)')
-    fireEvent.change(box, { target: { value: b.ticker } })
-    fireEvent.keyDown(box, { key: 'Enter' })
+    pickBySearch(b.ticker)
     expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(b.ticker)
-    // The list works the same way.
+    // The browse panel's rows work the same way.
     fireEvent.click(screen.getByTestId('hover-' + a.ticker))
-    // Buttons inside the table's heading row sort; take one from a body row.
-    const row = within(within(screen.getByTestId('company-list')).getAllByRole('row')[3]).getByRole('button')
+    openBrowse()
+    const row = browseRows()[3]
     fireEvent.click(row)
-    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(row.textContent!.split(' ')[0])
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(rowTicker(row))
   })
 
   it('keeps sample losses within -100% and still has gains beyond the colour scale', () => {
@@ -302,8 +319,10 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
       if (p === '5Y' || p === '10Y') {
         expect(caption).not.toBeNull()
         expect(insideDisclosure(caption!)).toBe(false)
-        // repeated at the top of the company list
-        expect(screen.getByText('All companies (' + snapshot.companies.length + ')').closest('details')!.textContent).toContain("today's index members")
+        // repeated at the top of the browse panel
+        openBrowse()
+        expect(screen.getByTestId('browse-members').textContent).toContain("today's index members")
+        fireEvent.keyDown(screen.getByTestId('browse-panel'), { key: 'Escape' })
       } else expect(caption).toBeNull()
     }
   })
@@ -321,23 +340,32 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     expect(chartTree().map((s) => s.name)).toEqual(['Energy'])
   })
 
-  it('each column heading sorts, flips and sets aria-sort', () => {
+  it('each sort choice orders, reverses on a second press and reports its state', () => {
     render(<App snapshot={snapshot} />)
-    const head = (name: RegExp) => screen.getByRole('columnheader', { name })
-    const first = () => within(screen.getByTestId('company-list')).getAllByRole('row')[1].textContent!
-    expect(head(/^Share/).getAttribute('aria-sort')).toBe('descending')
-    expect(head(/^Company/).getAttribute('aria-sort')).toBeNull()
-    fireEvent.click(within(head(/^Share/)).getByRole('button'))
-    expect(head(/^Share/).getAttribute('aria-sort')).toBe('ascending')
-    expect(first()).toContain([...snapshot.companies].sort((a, b) => a.share - b.share)[0].ticker)
-    fireEvent.click(within(head(/^Company/)).getByRole('button'))
-    expect(head(/^Company/).getAttribute('aria-sort')).toBe('ascending')
-    expect(head(/^Share/).getAttribute('aria-sort')).toBeNull()
-    fireEvent.click(within(head(/^Company/)).getByRole('button'))
-    expect(head(/^Company/).getAttribute('aria-sort')).toBe('descending')
-    fireEvent.click(within(head(/^Change/)).getByRole('button'))
-    expect(head(/^Change/).getAttribute('aria-sort')).toBe('descending')
-    expect(first()).toContain(sortCompanies(snapshot.companies, 'change', true, '1D')[0].ticker)
+    openBrowse()
+    const choice = (name: RegExp) => within(screen.getByRole('group', { name: 'Sort by' })).getByRole('button', { name })
+    const tickers = () => browseRows().map(rowTicker)
+    const by = (key: 'share' | 'change' | 'name', desc: boolean) => sortCompanies(snapshot.companies, key, desc, '1D').map((c) => c.ticker)
+    // starts on Share, largest first
+    expect(choice(/^Share/).getAttribute('aria-pressed')).toBe('true')
+    expect(choice(/^Share/).textContent).toContain('high to low')
+    expect(choice(/^A to Z/).getAttribute('aria-pressed')).toBe('false')
+    expect(tickers()).toEqual(by('share', true))
+    fireEvent.click(choice(/^Share/))
+    expect(choice(/^Share/).textContent).toContain('low to high')
+    expect(tickers()).toEqual(by('share', false))
+    fireEvent.click(choice(/^A to Z/))
+    expect(choice(/^A to Z/).getAttribute('aria-pressed')).toBe('true')
+    expect(choice(/^Share/).getAttribute('aria-pressed')).toBe('false')
+    expect(tickers()).toEqual(by('name', false))
+    fireEvent.click(choice(/^A to Z/))
+    expect(choice(/^A to Z/).textContent).toContain('Z to A')
+    expect(tickers()).toEqual(by('name', true))
+    fireEvent.click(choice(/^Change/))
+    expect(choice(/^Change/).getAttribute('aria-pressed')).toBe('true')
+    expect(tickers()).toEqual(by('change', true))
+    fireEvent.click(choice(/^Change/))
+    expect(tickers()).toEqual(by('change', false))
   })
 
   it('search finds a company of another sector while the map is zoomed', () => {
@@ -346,73 +374,93 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     const other = snapshot.companies.find((c) => c.sector !== 'Utilities')!
     fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'Utilities' } })
     expect(sectorOf(other.ticker)).not.toBe('Utilities')
-    fireEvent.change(screen.getByLabelText('Find a company (ticker or name)'), { target: { value: other.ticker } })
-    expect(within(screen.getByTestId('search-results')).getAllByRole('button')[0].textContent).toContain(other.ticker)
+    openBrowse()
+    // with nothing typed the panel lists every company of the snapshot, whatever the map is zoomed to
+    expect(browseRows()).toHaveLength(snapshot.companies.length)
+    fireEvent.change(browseBox(), { target: { value: other.ticker } })
+    expect(rowTicker(browseRows()[0])).toBe(other.ticker)
   })
 
-  it('shows at most 8 search results with a "more" line, and Escape closes the list and keeps focus in the box', () => {
+  it('lists every match (no cap, no "more" line); Escape closes the panel and returns focus to the field', () => {
     render(<App snapshot={snapshot} />)
-    const box = screen.getByLabelText('Find a company (ticker or name)') as HTMLInputElement
-    fireEvent.change(box, { target: { value: 'Sample' } })
-    const results = screen.getByTestId('search-results')
-    expect(within(results).getAllByRole('button')).toHaveLength(8)
-    expect(results.textContent).toMatch(/and \d+ more/)
-    within(results).getAllByRole('button')[0].focus()
-    fireEvent.keyDown(within(results).getAllByRole('button')[0], { key: 'Escape' })
-    expect(screen.queryByTestId('search-results')).toBeNull()
-    expect(document.activeElement).toBe(box)
-    fireEvent.change(box, { target: { value: 'Sample C' } })
-    expect(screen.getByTestId('search-results')).toBeTruthy()
+    openBrowse()
+    fireEvent.change(browseBox(), { target: { value: 'Sample' } })
+    expect(browseRows()).toHaveLength(snapshot.companies.filter((c) => c.name.toLowerCase().includes('sample') || c.ticker.toLowerCase().includes('sample')).length)
+    expect(screen.getByTestId('browse-list').textContent).not.toMatch(/and \d+ more/)
+    browseRows()[0].focus()
+    fireEvent.keyDown(browseRows()[0], { key: 'Escape' })
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
+    expect(document.activeElement).toBe(trigger())
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    // typing was dropped with the panel; opening again starts from the full list
+    openBrowse()
+    expect(browseBox().value).toBe('')
+    expect(browseRows()).toHaveLength(snapshot.companies.length)
   })
 
-  it('the legend text and the list heading name the selected period', () => {
+  it('the legend text and the panel\'s sort choice name the selected period', () => {
     render(<App snapshot={snapshot} />)
     fireEvent.click(periodGroup().getByRole('button', { name: '3M' }))
     expect(screen.getByTestId('legend').getAttribute('aria-label')).toContain('3-month')
-    expect(screen.getByRole('columnheader', { name: /^Change \(3M\)/ })).toBeTruthy()
+    openBrowse()
+    expect(within(screen.getByRole('group', { name: 'Sort by' })).getByRole('button', { name: /^Change \(3M\)/ })).toBeTruthy()
   })
 
-  it('keeps the long explanations and the full list closed behind disclosures, and no heading shows the map title', () => {
+  it('keeps the long explanation closed behind a disclosure, the company table gone, and no heading shows the map title', () => {
     const { container } = render(<App snapshot={snapshot} />)
     const details = [...container.querySelectorAll('details')]
-    expect(details.map((d) => d.querySelector('summary')!.textContent)).toEqual([`All companies (${snapshot.companies.length})`, 'Learn more: how to read this map'])
+    expect(details.map((d) => d.querySelector('summary')!.textContent)).toEqual(['Learn more: how to read this map'])
     for (const d of details) expect(d.open).toBe(false)
     fireEvent.click(screen.getByText('Learn more: how to read this map'))
-    expect(details[1].open).toBe(true)
+    expect(details[0].open).toBe(true)
+    // the table and its heading are gone from the page
+    expect(container.querySelector('table[data-testid="company-list"]')).toBeNull()
+    expect(screen.queryByText(/^All companies/)).toBeNull()
+    expect(screen.queryByRole('columnheader')).toBeNull()
+    expect(container.querySelectorAll('.all-companies')).toHaveLength(0)
     expect(screen.queryByRole('heading', { name: /Performance/ })).toBeNull()
   })
 
-  it('Enter picks the first match only while the list is open; a later result click picks that result and keeps focus in the box', () => {
+  it('Enter picks the first row of a typed search; a later row click picks that row; focus returns to the field after either', () => {
     render(<App snapshot={snapshot} />)
-    const box = screen.getByLabelText('Find a company (ticker or name)') as HTMLInputElement
-    fireEvent.change(box, { target: { value: 'Sample C' } })
-    const buttons = within(screen.getByTestId('search-results')).getAllByRole('button')
-    expect(buttons.length).toBeGreaterThan(1)
-    // Escape closes the list; Enter afterwards picks nothing.
-    fireEvent.keyDown(box, { key: 'Escape' })
-    fireEvent.keyDown(box, { key: 'Enter' })
+    openBrowse()
+    fireEvent.change(browseBox(), { target: { value: 'Sample C' } })
+    expect(browseRows().length).toBeGreaterThan(1)
+    // Enter with nothing typed picks nothing (it would otherwise pick the largest company by accident)
+    fireEvent.change(browseBox(), { target: { value: '' } })
+    fireEvent.keyDown(browseBox(), { key: 'Enter' })
     expect(within(screen.getByTestId('details')).queryByRole('heading')).toBeNull()
-    // Typing reopens it; a non-first result is picked by its button, and focus returns to the box.
-    fireEvent.change(box, { target: { value: 'Sample Co' } })
-    const again = within(screen.getByTestId('search-results')).getAllByRole('button')
-    const target = searchCompanies(snapshot.companies, 'Sample Co')[1]
-    expect(again[1].textContent).toContain(target.ticker)
+    expect(screen.getByTestId('browse-panel')).toBeTruthy()
+    // Escape closes it; nothing is picked.
+    fireEvent.keyDown(browseBox(), { key: 'Escape' })
+    expect(within(screen.getByTestId('details')).queryByRole('heading')).toBeNull()
+    // A non-first row is picked by its button, and focus returns to the "Search or browse" field.
+    openBrowse()
+    fireEvent.change(browseBox(), { target: { value: 'Sample Co' } })
+    const again = browseRows()
+    const target = browseOrder(snapshot.companies, 'Sample Co', 'share', true, '1D')[1]
+    expect(rowTicker(again[1])).toBe(target.ticker)
     again[1].focus()
     fireEvent.click(again[1])
     expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(target.ticker)
-    expect(screen.queryByTestId('search-results')).toBeNull()
-    expect(document.activeElement).toBe(box)
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
+    expect(document.activeElement).toBe(trigger())
+    // Enter on a typed search picks the first row and closes the panel
+    openBrowse()
+    fireEvent.change(browseBox(), { target: { value: snapshot.companies[5].ticker } })
+    fireEvent.keyDown(browseBox(), { key: 'Enter' })
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(snapshot.companies[5].ticker)
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
+    expect(document.activeElement).toBe(trigger())
   })
 
   it('a picked company wins over hover in either order, including after a period change', () => {
     render(<App snapshot={snapshot} />)
     const [a, b] = snapshot.companies
     const heading = () => within(screen.getByTestId('details')).getByRole('heading').textContent
-    const box = screen.getByLabelText('Find a company (ticker or name)')
     fireEvent.click(screen.getByTestId('hover-' + a.ticker))
     expect(heading()).toContain(a.ticker)
-    fireEvent.change(box, { target: { value: b.ticker } })
-    fireEvent.keyDown(box, { key: 'Enter' })
+    pickBySearch(b.ticker)
     expect(heading()).toContain(b.ticker)
     // Hover A after picking B: B stays, in the details and in the live region.
     fireEvent.click(screen.getByTestId('hover-' + a.ticker))
@@ -423,25 +471,25 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     expect(heading()).toContain(b.ticker)
   })
 
-  it('announces the search result count, and closes the list when focus leaves the search area', () => {
+  it('announces the count once per change in a status line, and a press outside the panel closes it on a computer', () => {
     render(<App snapshot={snapshot} />)
-    const box = screen.getByLabelText('Find a company (ticker or name)')
+    openBrowse()
     const status = screen.getByTestId('search-status')
-    expect(status.textContent).toBe('')
-    fireEvent.change(box, { target: { value: snapshot.companies[0].ticker } })
-    expect(status.textContent).toMatch(/^\d+ compan(y|ies) found\.$/)
     expect(status.getAttribute('aria-live')).toBe('polite')
-    fireEvent.change(box, { target: { value: 'zzzzqq' } })
+    expect(status.textContent).toBe(`${snapshot.companies.length} companies listed.`)
+    fireEvent.change(browseBox(), { target: { value: snapshot.companies[0].ticker } })
+    expect(status.textContent).toMatch(/^\d+ compan(y|ies) found\.$/)
+    fireEvent.change(browseBox(), { target: { value: 'zzzzqq' } })
     expect(status.textContent).toBe('No companies found.')
-    fireEvent.change(box, { target: { value: 'Sample' } })
-    expect(screen.getByTestId('search-results')).toBeTruthy()
-    // Focus moves to a control outside the search area.
-    fireEvent.blur(box, { relatedTarget: screen.getByLabelText('Sector') })
-    expect(screen.queryByTestId('search-results')).toBeNull()
-    // Focus moving to a result inside the area keeps it open.
-    fireEvent.change(box, { target: { value: 'Sample C' } })
-    fireEvent.blur(box, { relatedTarget: within(screen.getByTestId('search-results')).getAllByRole('button')[0] })
-    expect(screen.getByTestId('search-results')).toBeTruthy()
+    expect(screen.getByTestId('browse-list').textContent).toContain('No company found.')
+    // the same text twice in a row is not a new announcement: re-rendering with the same count leaves the text as it was
+    fireEvent.change(browseBox(), { target: { value: 'zzzzqx' } })
+    expect(status.textContent).toBe('No companies found.')
+    fireEvent.change(browseBox(), { target: { value: 'Sample' } })
+    expect(status.textContent).toBe(`${browseRows().length} companies found.`)
+    // a press outside the card closes it (jsdom is wide here)
+    fireEvent.pointerDown(screen.getByLabelText('Sector'))
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
   })
 
   it('keeps the search and drop-down borders at 3 to 1 or more on the page and on white', () => {
@@ -455,21 +503,20 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     for (const ground of ['--bg', '--surface']) expect(ratio(named('--line-strong'), named(ground))).toBeGreaterThanOrEqual(3)
   })
 
-  it('keeps the company name in the list rows on a phone (it wraps under the ticker, not hidden)', () => {
+  it('keeps the company name in the browse rows on a phone (it wraps under the ticker, the sector is read out but not drawn)', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    expect(css).not.toMatch(/\.name\s*\{\s*display:\s*none/)
-    expect(css).not.toMatch(/,\s*\.name\s*\{\s*display:\s*none/)
+    expect(css).not.toMatch(/\.b-name\s*\{[^}]*display:\s*none/)
+    expect(css).not.toMatch(/\.b-sector\s*\{[^}]*display:\s*none/)
+    expect(css).toMatch(/\.b-sector\s*\{[^}]*clip-path:\s*inset\(50%\)/)
     render(<App snapshot={snapshot} />)
-    fireEvent.click(screen.getByText(/^All companies/))
+    openBrowse()
     const c = snapshot.companies[0]
-    expect(screen.getByRole('button', { name: new RegExp(`${c.ticker}.*${c.name}`) })).toBeTruthy()
+    const row = screen.getByRole('button', { name: new RegExp(`^${c.ticker} ${c.name} ${c.sector} ${c.share.toFixed(2)}% `) })
+    expect(row).toBeTruthy()
   })
 
   it('shows the eight changes in one real table of eight headed rows, at a computer and at a phone width', () => {
-    const pick = (box = screen.getByLabelText('Find a company (ticker or name)')) => {
-      fireEvent.change(box, { target: { value: snapshot.companies[0].ticker } })
-      fireEvent.keyDown(box, { key: 'Enter' })
-    }
+    const pick = () => pickBySearch(snapshot.companies[0].ticker)
     const check = () => {
       const details = within(screen.getByTestId('details'))
       expect(details.getAllByRole('table')).toHaveLength(1)
@@ -491,23 +538,22 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     }
   })
 
-  it('shows the same eight signed changes whether a company is picked by tapping its box, by the search (keyboard Enter) or by a search result button', () => {
+  it('shows the same eight signed changes whether a company is picked by tapping its box, by the search (keyboard Enter) or by a row of the browse panel', () => {
     const company = snapshot.companies[2]
     const expected = PERIOD_KEYS.map((p) => signedPercent(company.changes[p]))
     const cells = () => within(screen.getByTestId('details')).getAllByRole('cell').map((c) => c.textContent)
-    const box = () => screen.getByLabelText('Find a company (ticker or name)')
     render(<App snapshot={snapshot} />)
     fireEvent.click(screen.getByTestId('hover-' + company.ticker)) // the stand-in for a tap on the box
     expect(cells()).toEqual(expected)
     cleanup()
     render(<App snapshot={snapshot} />)
-    fireEvent.change(box(), { target: { value: company.ticker } })
-    fireEvent.keyDown(box(), { key: 'Enter' })
+    pickBySearch(company.ticker) // typing, then the keyboard's Enter
     expect(cells()).toEqual(expected)
     cleanup()
     render(<App snapshot={snapshot} />)
-    fireEvent.change(box(), { target: { value: company.ticker } })
-    fireEvent.click(within(screen.getByTestId('search-results')).getAllByRole('button')[0])
+    openBrowse()
+    fireEvent.change(browseBox(), { target: { value: company.ticker } })
+    fireEvent.click(browseRows()[0]) // a row of the panel
     expect(cells()).toEqual(expected)
     // the selected period is marked in the table and the large figure is that period's change
     fireEvent.click(periodGroup().getByRole('button', { name: '3M' }))
@@ -556,14 +602,240 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     try {
       render(<App snapshot={snapshot} />)
       const company = snapshot.companies[3]
-      const box = screen.getByLabelText('Find a company (ticker or name)')
-      fireEvent.change(box, { target: { value: company.ticker } })
-      fireEvent.keyDown(box, { key: 'Enter' })
+      pickBySearch(company.ticker)
       expect(seen).toHaveLength(0) // not at the moment of the pick, before React has drawn the new row
       await waitFor(() => expect(seen.length).toBeGreaterThan(0))
       expect(seen.every((t) => t.includes(company.ticker))).toBe(true)
     } finally {
       Element.prototype.scrollIntoView = original
     }
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Step M3: "Search or browse" and the gains and losses panel
+// ---------------------------------------------------------------------------------------------------------------------------------
+const company = (ticker: string, share: number, change: number | null, name = ticker + ' Inc.'): SnapshotCompany => ({
+  ticker,
+  name,
+  sector: 'Utilities',
+  weight: share,
+  share,
+  price: null,
+  changes: Object.fromEntries(PERIOD_KEYS.map((p) => [p, change])) as SnapshotCompany['changes'],
+})
+
+describe('largestMoves: the exact rules (a selection of existing changes, nothing worked out)', () => {
+  const set = [
+    company('UP1', 1, 0.05),
+    company('UP2', 2, 0.01),
+    company('DN1', 1, -0.05),
+    company('DN2', 3, -0.01),
+    company('ZERO', 9, 0),
+    company('NODATA', 9, null),
+  ]
+  it('gains are changes above zero only, the biggest first; losses are below zero only, the biggest fall first', () => {
+    const m = largestMoves(set, '1D', 5)
+    expect(m.gains.map((c) => c.ticker)).toEqual(['UP1', 'UP2'])
+    expect(m.losses.map((c) => c.ticker)).toEqual(['DN1', 'DN2'])
+  })
+  it('leaves out exactly zero and no data, and counts the no-data companies', () => {
+    const m = largestMoves(set, '1D', 5)
+    for (const t of ['ZERO', 'NODATA']) expect([...m.gains, ...m.losses].map((c) => c.ticker)).not.toContain(t)
+    expect(m.noData).toBe(1)
+  })
+  it('orders equal changes by the larger share, then by ticker', () => {
+    const ties = [company('B', 1, 0.02), company('A', 1, 0.02), company('C', 5, 0.02), company('Y', 2, -0.03), company('X', 2, -0.03), company('Z', 7, -0.03)]
+    const m = largestMoves(ties, '1D', 5)
+    expect(m.gains.map((c) => c.ticker)).toEqual(['C', 'A', 'B'])
+    expect(m.losses.map((c) => c.ticker)).toEqual(['Z', 'X', 'Y'])
+  })
+  it('keeps at most `count` of each side, and uses the changes of the selected period', () => {
+    const many = Array.from({ length: 8 }, (_, i) => company('G' + i, 1, 0.01 * (i + 1)))
+    expect(largestMoves(many, '1D', 5).gains.map((c) => c.ticker)).toEqual(['G7', 'G6', 'G5', 'G4', 'G3'])
+    expect(largestMoves(many, '1D', 3).gains).toHaveLength(3)
+    const mixed = [{ ...company('M', 1, 0.5), changes: { ...company('M', 1, 0.5).changes, '1W': -0.2 } }]
+    expect(largestMoves(mixed, '1D', 5).gains).toHaveLength(1)
+    expect(largestMoves(mixed, '1W', 5).losses).toHaveLength(1)
+    expect(largestMoves(mixed, '1W', 5).gains).toHaveLength(0)
+  })
+  it('only picks the very figures that are in the snapshot (no new number)', () => {
+    for (const p of PERIOD_KEYS) {
+      const m = largestMoves(snapshot.companies, p, 5)
+      for (const c of [...m.gains, ...m.losses]) expect(snapshot.companies.find((x) => x.ticker === c.ticker)!.changes[p]).toBe(c.changes[p])
+    }
+  })
+})
+
+describe('the gains and losses panel on the screen', () => {
+  const panel = () => within(screen.getByTestId('gains-losses'))
+  it('shows while nothing is picked, for the selected period, five of each side, over the whole index; gone once a company is shown', () => {
+    render(<App snapshot={snapshot} />)
+    const m = largestMoves(snapshot.companies, '1D', 5)
+    const rows = () => panel().getAllByRole('button').filter((b) => b.className === 'gl-row')
+    expect(rows().map((r) => r.querySelector('.gl-ticker')!.textContent)).toEqual([...m.gains, ...m.losses].map((c) => c.ticker))
+    expect(rows()[0].textContent).toContain(signedPercent(m.gains[0].changes['1D']))
+    expect(panel().getByLabelText(/^Largest gains · 1-day/)).toBeTruthy()
+    expect(panel().getByLabelText(/^Largest losses · 1-day/)).toBeTruthy()
+    // it follows the period
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '1Y' }))
+    const m1y = largestMoves(snapshot.companies, '1Y', 5)
+    expect(rows().map((r) => r.querySelector('.gl-ticker')!.textContent)).toEqual([...m1y.gains, ...m1y.losses].map((c) => c.ticker))
+    expect(panel().getByLabelText(/^Largest gains · 1-year/)).toBeTruthy()
+    // the map being zoomed to one sector does not narrow it
+    fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'Utilities' } })
+    expect(rows().map((r) => r.querySelector('.gl-ticker')!.textContent)).toEqual([...m1y.gains, ...m1y.losses].map((c) => c.ticker))
+    // picking a row of it shows that company's details instead
+    fireEvent.click(rows()[0])
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(m1y.gains[0].ticker)
+    expect(screen.queryByTestId('gains-losses')).toBeNull()
+  })
+  it('keeps no heading and is not announced as a whole (live region off inside the polite details)', () => {
+    render(<App snapshot={snapshot} />)
+    expect(within(screen.getByTestId('details')).queryByRole('heading')).toBeNull()
+    expect(screen.getByTestId('gains-losses').getAttribute('aria-live')).toBe('off')
+  })
+  it('says "none" for an empty side, and names how many companies without data are left out, in words', () => {
+    const only = { ...snapshot, companies: [company('ONLY', 1, 0.02), company('NOPE', 1, null)] }
+    render(<App snapshot={only} />)
+    expect(panel().getByLabelText(/^Largest losses/).textContent).toContain('none')
+    expect(panel().getByLabelText(/^Largest gains/).textContent).not.toContain('none')
+    expect(screen.getByTestId('gl-nodata').textContent).toBe('1 company has no data for this period and is left out.')
+  })
+  it('carries the "today\'s members only" line with it on 5Y and 10Y and not on 1D', () => {
+    render(<App snapshot={snapshot} />)
+    expect(screen.queryByTestId('gl-members')).toBeNull()
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '5Y' }))
+    expect(screen.getByTestId('gl-members').textContent).toContain("today's index members")
+  })
+  it('shows three of each on a phone, and "Browse all N companies" opens the panel with focus in its typing field', () => {
+    const wide = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true })
+    try {
+      render(<App snapshot={snapshot} />)
+      const rows = panel().getAllByRole('button').filter((b) => b.className === 'gl-row')
+      expect(rows).toHaveLength(Math.min(3, largestMoves(snapshot.companies, '1D', 3).gains.length) + Math.min(3, largestMoves(snapshot.companies, '1D', 3).losses.length))
+      expect(screen.getByTestId('gl-browse').textContent).toContain(`Browse all ${snapshot.companies.length} companies`)
+      fireEvent.click(screen.getByTestId('gl-browse'))
+      expect(screen.getByTestId('browse-panel')).toBeTruthy()
+      expect(document.activeElement).toBe(browseBox())
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: wide, configurable: true })
+    }
+  })
+})
+
+describe('the "Search or browse" panel', () => {
+  it('is a field-shaped button that exists closed, and nothing of the panel is on the page until asked', () => {
+    render(<App snapshot={snapshot} />)
+    expect(trigger().getAttribute('aria-haspopup')).toBe('dialog')
+    expect(trigger().getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
+    expect(screen.queryByTestId('browse-list')).toBeNull()
+    openBrowse()
+    expect(trigger().getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('dialog', { name: 'Search or browse companies' })).toBeTruthy()
+    expect(document.activeElement).toBe(browseBox())
+  })
+  it('with nothing typed lists every company of the snapshot (the count is the snapshot\'s), each row with ticker, name, sector, share and signed change', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    expect(browseRows()).toHaveLength(snapshot.companies.length)
+    expect(screen.getByTestId('search-status').textContent).toBe(`${snapshot.companies.length} companies listed.`)
+    for (const c of snapshot.companies) {
+      const row = browseRows().find((r) => rowTicker(r) === c.ticker)!
+      expect(row.textContent).toBe(`${c.ticker} ${c.name} ${c.sector} ${c.share.toFixed(2)}% ${signedPercent(c.changes['1D'])}`)
+    }
+  })
+  it('opens on the Down arrow from the field, and Enter or a click on it opens it too', () => {
+    render(<App snapshot={snapshot} />)
+    fireEvent.keyDown(trigger(), { key: 'ArrowDown' })
+    expect(screen.getByTestId('browse-panel')).toBeTruthy()
+    cleanup()
+    render(<App snapshot={snapshot} />)
+    fireEvent.click(trigger())
+    expect(screen.getByTestId('browse-panel')).toBeTruthy()
+  })
+  it('names the "no data" companies in words in the rows, and shows no members line on 1D', () => {
+    render(<App snapshot={snapshot} />)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '10Y' }))
+    openBrowse()
+    const missing = snapshot.companies.filter((c) => c.changes['10Y'] === null)
+    expect(missing.length).toBeGreaterThan(0)
+    for (const c of missing) expect(browseRows().find((r) => rowTicker(r) === c.ticker)!.textContent).toContain('no data')
+    fireEvent.keyDown(screen.getByTestId('browse-panel'), { key: 'Escape' })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '1D' }))
+    openBrowse()
+    expect(screen.queryByTestId('browse-members')).toBeNull()
+  })
+  it('typing narrows the list, the chosen sort still applies, and an exact ticker is first under any sort', () => {
+    const co = [company('AA', 1, 0.01, 'Alpha'), company('AAA', 9, 0.02, 'Alpha Two'), company('XAA', 5, 0.03, 'Other AA'), company('B', 9, 0.04, 'Bee')]
+    // a ticker "AA" typed: AA is first even though AAA and XAA have more share
+    for (const [key, desc] of [['share', true], ['share', false], ['change', true], ['name', false]] as const) {
+      const rows = browseOrder(co, 'aa', key, desc, '1D')
+      expect(rows[0].ticker, `${key} ${desc}`).toBe('AA')
+      expect(rows.map((c) => c.ticker).sort()).toEqual(['AA', 'AAA', 'XAA'])
+      // the rest keep the chosen order
+      expect(rows.slice(1).map((c) => c.ticker)).toEqual(sortCompanies(co.filter((c) => c.ticker !== 'AA' && c.ticker.toLowerCase().includes('aa')), key, desc, '1D').map((c) => c.ticker))
+    }
+    expect(browseOrder(co, '', 'share', true, '1D').map((c) => c.ticker)).toEqual(['AAA', 'B', 'XAA', 'AA'])
+    expect(browseOrder(co, 'zzz', 'share', true, '1D')).toEqual([])
+  })
+  it('keeps focus inside the panel: Tab from the last control goes to the first, Shift+Tab from the first to the last', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    const items = [...screen.getByTestId('browse-panel').querySelectorAll<HTMLElement>('button:not(:disabled), input')]
+    const first = items[0]
+    const last = items[items.length - 1]
+    expect(first).toBe(browseBox())
+    last.focus()
+    fireEvent.keyDown(last, { key: 'Tab' })
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(last)
+    // the Close button closes it and returns focus to the field
+    fireEvent.click(within(screen.getByTestId('browse-panel')).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
+    expect(document.activeElement).toBe(trigger())
+  })
+  it('with the keyboard alone, finds the smallest company without typing its name and reads its eight changes, at a computer and at 320, 360 and 393 pixels', () => {
+    const smallest = [...snapshot.companies].sort((a, b) => a.share - b.share || a.ticker.localeCompare(b.ticker))[0]
+    const wide = window.innerWidth
+    try {
+      for (const width of [wide, 320, 360, 393]) {
+        Object.defineProperty(window, 'innerWidth', { value: width, configurable: true })
+        render(<App snapshot={snapshot} />)
+        fireEvent.keyDown(trigger(), { key: 'ArrowDown' }) // open
+        // press "Share" again: smallest first (a second press reverses)
+        fireEvent.click(within(screen.getByRole('group', { name: 'Sort by' })).getByRole('button', { name: /^Share/ }))
+        const row = browseRows()[0]
+        expect(rowTicker(row), `${width}`).toBe(smallest.ticker)
+        fireEvent.click(row)
+        const cells = within(screen.getByTestId('details')).getAllByRole('cell').map((c) => c.textContent)
+        expect(cells, `${width}`).toEqual(PERIOD_KEYS.map((p) => signedPercent(smallest.changes[p])))
+        expect(document.activeElement).toBe(trigger())
+        cleanup()
+      }
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: wide, configurable: true })
+    }
+  })
+  it('walks the rows with the arrow keys and back up to the typing field', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    fireEvent.keyDown(browseBox(), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(browseRows()[0])
+    fireEvent.keyDown(browseRows()[0], { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(browseRows()[1])
+    fireEvent.keyDown(browseRows()[1], { key: 'ArrowUp' })
+    fireEvent.keyDown(browseRows()[0], { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(browseBox())
+  })
+  it('no longer has the "All companies" table, its heading or the old search drop-down on the page', () => {
+    const { container } = render(<App snapshot={snapshot} />)
+    expect(container.querySelector('table[data-testid="company-list"]')).toBeNull()
+    expect(container.textContent).not.toMatch(/All companies \(/)
+    expect(screen.queryByTestId('search-results')).toBeNull()
+    expect(container.querySelectorAll('.all-companies')).toHaveLength(0)
   })
 })
