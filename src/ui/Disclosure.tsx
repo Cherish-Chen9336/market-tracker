@@ -1,11 +1,16 @@
 import { useState, type ReactNode } from 'react'
 
-/** A heading that opens the text under it. It is the browser's own <details> element, so the keyboard and screen readers work without extra code. Closed at first. */
-export function Disclosure({ summary, children, open = false, className = '' }: { summary: ReactNode; children: ReactNode; open?: boolean; className?: string }) {
+/** A heading that opens the text under it (optionally with `openOnly`: something shown only while open). It is the browser's own <details> element, so the keyboard and screen readers work without extra code. Closed at first. */
+export function Disclosure({ summary, children, open = false, className = '', openOnly = null }: { summary: ReactNode; children: ReactNode; open?: boolean; className?: string; openOnly?: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(open)
   return (
-    <details className={`disclosure ${className}`.trim()} open={open || undefined}>
+    <details className={`disclosure ${className}`.trim()} open={open || undefined} onToggle={(e) => setIsOpen(e.currentTarget.open)}>
       <summary>{summary}</summary>
-      <div className="disclosure-body">{children}</div>
+      {/* `openOnly` is made only while the heading is open (the advice note and limits that belong to what is shown inside). */}
+      <div className="disclosure-body">
+        {children}
+        {isOpen ? openOnly : null}
+      </div>
     </details>
   )
 }

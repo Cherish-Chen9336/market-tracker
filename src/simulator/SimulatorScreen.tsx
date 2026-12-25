@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { LegendSelection } from '../charts/EChart.tsx'
 import type { Snapshot } from '../../scripts/types.ts'
 import type { AfterNewHigh, HighKind } from '../calc/index.ts'
 import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, formatUsd } from '../format.ts'
@@ -10,6 +11,7 @@ import { useCompact } from '../ui/useCompact.ts'
 import { PALETTES, useScheme } from '../ui/theme.ts'
 import { Segmented } from '../ui/Segmented.tsx'
 import { OtherPlansTable, OtherStartDates } from './OtherStarts.tsx'
+import { LIMITS, LIMITS_LINE } from './limits.ts'
 import { SimulatorChart } from './SimulatorChart.tsx'
 import { CashChart, FallsChart } from './TierCharts.tsx'
 import { tierKey } from './tierChartOption.ts'
@@ -36,21 +38,7 @@ import {
   type SimOutput,
 } from './model.ts'
 
-export const LIMITS = [
-  'No taxes and no fees are taken off.',
-  'Inflation is not taken into account.',
-  'Cash that is waiting to be invested earns nothing.',
-  'Exchange rates are reference rates (European Central Bank), not the rate a bank or broker would give you.',
-  "China's yearly foreign-exchange quota is not modelled.",
-  'This is a hypothetical investment in the index itself, not in a particular fund.',
-  'It shows what happened in the past period above. The past does not predict the future.',
-  'The dip plans are tested only on the period of data in this page. A short history contains few large falls, so it says little about how such a plan behaves in general.',
-  "We price purchases triggered by dip signals at the next trading day's close, and a real fund purchase could get a different price.",
-]
-
-/** The complete list of limits on one line, kept in sight directly under the results. The full sentences are in the "Limits" disclosure. */
-export const LIMITS_LINE =
-  "No taxes, fees or inflation · waiting cash earns nothing · reference exchange rates · China's yearly foreign-exchange quota not modelled · hypothetical index investment · one past period only."
+export { LIMITS, LIMITS_LINE } from './limits.ts'
 
 export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snapshot; noteSlot?: ReactNode }) {
   const initialStart = useMemo(() => defaultStartDate(snapshot) ?? '', [snapshot])
@@ -64,6 +52,8 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   const [editing, setEditing] = useState(false)
   // The chart that is shown (one at a time). It is kept here, not in the results, so it stays chosen through any change of input.
   const [chartChoice, setChartChoice] = useState<ChartChoice>('value')
+  // Lines the reader hid in a chart's key: kept here, so they stay hidden when the chart is drawn again, when another chart is shown and the first comes back, and when the device changes its look.
+  const [legends, setLegends] = useState<{ value: LegendSelection; windows: LegendSelection }>({ value: {}, windows: {} })
   const plan = input.dipPlan ?? 'simple'
   const line = planLine(input)
 
@@ -114,7 +104,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
               <span className="dip-label">Buying dips</span>
               <span className="dip-text">
                 {line ? (
-                  <span className="plan-inline" data-testid="plan-line">
+                  <span className={result.ok ? 'plan-inline has-results-copy' : 'plan-inline'} data-testid="plan-line">
                     {line}
                   </span>
                 ) : (
@@ -123,7 +113,8 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
               </span>
               <button type="button" className="edit-link" aria-expanded={editing} aria-controls="dip-editor" onClick={() => setEditing(!editing)}>
                 {editing ? 'Done' : 'Edit'}
-                <span className="sr-only"> the buying dips plan</span>
+                {' '}
+                <span className="sr-only">{editing ? 'editing the buying dips plan' : 'the buying dips plan'}</span>
               </button>
             </div>
             {editing && (
@@ -180,7 +171,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
       </SettingsPanel>
 
       {result.ok ? (
-        <Results output={result.output} compact={compact} first={first} last={last} planText={line} note={noteSlot} chart={chartChoice} onChart={setChartChoice} />
+        <Results output={result.output} compact={compact} first={first} last={last} planText={line} note={noteSlot} chart={chartChoice} onChart={setChartChoice} legends={legends} onLegends={(which, s) => setLegends((cur) => ({ ...cur, [which]: s }))} />
       ) : (
         <>
           <p className="problem" role="alert" data-testid="sim-message">
@@ -385,6 +376,8 @@ function Results({
   note,
   chart,
   onChart,
+  legends,
+  onLegends,
 }: {
   output: SimOutput
   compact: boolean
@@ -394,6 +387,8 @@ function Results({
   note: ReactNode
   chart: ChartChoice
   onChart: (c: ChartChoice) => void
+  legends: { value: LegendSelection; windows: LegendSelection }
+  onLegends: (which: 'value' | 'windows', s: LegendSelection) => void
 }) {
   const { sim, mode } = output
   const levelName = mode === 'total' ? 'dividends reinvested' : 'price only'
@@ -464,7 +459,7 @@ function Results({
           </h3>
           <Segmented<ChartChoice> className="chart-switch" label="Chart" options={CHART_CHOICES} value={chart} onChange={onChart} />
         </div>
-        {chart === 'value' && <SimulatorChart output={output} height={compact ? 300 : 380} narrow={compact} />}
+        {chart === 'value' && <SimulatorChart output={output} height={compact ? 300 : 380} narrow={compact} selected={legends.value} onLegendChange={(s) => onLegends('value', s)} />}
         {chart === 'falls' && (
           <>
             <FallsChart output={output} height={compact ? 240 : 260} narrow={compact} />
@@ -568,11 +563,11 @@ function Results({
         </Disclosure>
 
         <LazyDisclosure summary="The same period with other dip plans" testId="plans-disclosure">
-          {() => <OtherPlansTable output={output} />}
+          {() => <OtherPlansTable output={output} note={note} />}
         </LazyDisclosure>
 
         <LazyDisclosure summary="Other start dates" testId="windows-disclosure">
-          {() => <OtherStartDates output={output} />}
+          {() => <OtherStartDates output={output} note={note} selected={legends.windows} onLegendChange={(s) => onLegends('windows', s)} />}
         </LazyDisclosure>
 
       </div>

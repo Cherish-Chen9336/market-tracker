@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { EChart } from '../charts/EChart.tsx'
+import { EChart, type LegendSelection } from '../charts/EChart.tsx'
 import { formatRmb, formatRmbSigned } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
 import { Money } from '../ui/Money.tsx'
@@ -27,7 +27,9 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
   const set = (key: keyof CompoundInputs, value: string) => setInput((cur) => ({ ...cur, [key]: value }))
   const result = useMemo(() => runCompound(input), [input])
   const scheme = useScheme()
-  const option = useMemo(() => (result.ok ? compoundOption(result.output, scheme) : null), [result, scheme])
+  // Lines the reader hid in the chart's key stay hidden when the chart is drawn again (new numbers, or the device changes its look).
+  const [legend, setLegend] = useState<LegendSelection>({})
+  const option = useMemo(() => (result.ok ? compoundOption(result.output, scheme, legend) : null), [result, scheme, legend])
   const compact = useCompact()
   const yearly = result.ok ? yearRows(result.output) : []
 
@@ -89,11 +91,21 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
             </div>
             {limitsLine}
             <h3 className="chart-title">Money paid in, balance and interest over the years</h3>
-            <EChart option={option} height={compact ? 300 : 360} testId="compound-chart" label={COMPOUND_CHART_LABEL} />
+            <EChart option={option} height={compact ? 300 : 360} testId="compound-chart" label={COMPOUND_CHART_LABEL} onLegendChange={setLegend} />
             {/* The screen's own note sits directly under its chart. */}
             {noteSlot}
             <div className="stack">
-              <Disclosure summary="Year by year">
+              <Disclosure
+                summary="Year by year"
+                openOnly={
+                  <div data-testid="compound-years-block">
+                    <p className="limits-line" data-testid="compound-years-limits">
+                      {COMPOUND_LIMITS_LINE}
+                    </p>
+                    {noteSlot}
+                  </div>
+                }
+              >
                 <div className="scroll">
                   <table data-testid="compound-years">
                     <thead>

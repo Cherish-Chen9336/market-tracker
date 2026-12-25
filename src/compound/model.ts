@@ -63,7 +63,7 @@ export function yearRows(output: CompoundOutput): { label: string; row: Compound
  * Growth chart data, straight from the engine: money paid in, the balance (an ordinary line, not stacked) and the signed interest.
  * With a negative rate the interest is below zero and is called a loss.
  */
-export function compoundOption(output: CompoundOutput, scheme: Scheme = 'light') {
+export function compoundOption(output: CompoundOutput, scheme: Scheme = 'light', selected?: Record<string, boolean>) {
   const p = PALETTES[scheme]
   const rows = output.result.rows
   const loss = rows.some((r) => r.interest < 0)
@@ -84,7 +84,7 @@ export function compoundOption(output: CompoundOutput, scheme: Scheme = 'light')
     animation: false,
     textStyle: { fontSize: 12, color: p.text },
     grid: { left: 64, right: 16, top: 64, bottom: 40 },
-    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text } },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text }, ...(selected && Object.keys(selected).length > 0 ? { selected } : {}) },
     tooltip: { ...tooltipLook(p), trigger: 'axis' as const },
     xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years, ...axisLook(p), splitLine: { show: false } },
     yAxis: { type: 'value' as const, name: 'RMB', ...axisLook(p), nameTextStyle: { align: 'left' as const, color: p.text }, axisLabel: { formatter: (v: number) => formatAxis(v), color: p.text }, splitLine: { lineStyle: { color: p.gridLine, width: 1 } } },

@@ -1,13 +1,29 @@
 import { PALETTES, useScheme } from '../ui/theme.ts'
-import { useMemo } from 'react'
-import { EChart } from '../charts/EChart.tsx'
+import { useMemo, type ReactNode } from 'react'
+import { EChart, type LegendSelection } from '../charts/EChart.tsx'
 import { formatPct, formatPctSigned, formatRmb } from '../format.ts'
 import { LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
+import { LIMITS_LINE, SIGNAL_TIMING_LIMIT } from './limits.ts'
 import { STRATEGIES, otherPlans, windowCaption, windowCountSentence, windowsView, type SimOutput, type WindowsView } from './model.ts'
 import { windowsLabel, windowsOption } from './windowsChartOption.ts'
 
 /** Table of the nine plans on the one period shown above. It is made only when the disclosure is open (see `LazyDisclosure`). */
-export function OtherPlansTable({ output }: { output: SimOutput }) {
+/** What must stand wherever results are shown: the advice note and the limits that apply to a comparison of final values with dip signals. */
+function BlockLimits({ note }: { note: ReactNode }) {
+  return (
+    <div data-testid="block-limits">
+      <p className="limits-line" data-testid="block-limits-line">
+        {LIMITS_LINE}
+      </p>
+      <p className="hint" data-testid="block-timing-limit">
+        {SIGNAL_TIMING_LIMIT}
+      </p>
+      {note}
+    </div>
+  )
+}
+
+export function OtherPlansTable({ output, note = null }: { output: SimOutput; note?: ReactNode }) {
   const rows = useMemo(() => otherPlans(output), [output])
   return (
     <div data-testid="plans-block">
@@ -53,12 +69,13 @@ export function OtherPlansTable({ output }: { output: SimOutput }) {
         the same falls, shares of 10, 15, 20, 25 and 30%. The preset dip plans start with 0% invested, except the final preset, which starts with 50%. The rows are always in this
         order. Limits: no taxes, fees or inflation, waiting cash earns nothing, reference exchange rates, a hypothetical index investment.
       </p>
+      <BlockLimits note={note} />
     </div>
   )
 }
 
 /** "Other start dates": the screen's settings run over five-year windows. Made only when the disclosure is open. */
-export function OtherStartDates({ output }: { output: SimOutput }) {
+export function OtherStartDates({ output, note = null, selected, onLegendChange }: { output: SimOutput; note?: ReactNode; selected?: LegendSelection; onLegendChange?: (s: LegendSelection) => void }) {
   const result = useMemo(() => windowsView(output), [output])
   if (!result.ok) {
     return (
@@ -67,12 +84,12 @@ export function OtherStartDates({ output }: { output: SimOutput }) {
       </p>
     )
   }
-  return <WindowsBody view={result.view} output={output} />
+  return <WindowsBody view={result.view} output={output} note={note} selected={selected} onLegendChange={onLegendChange} />
 }
 
-function WindowsBody({ view, output }: { view: WindowsView; output: SimOutput }) {
+function WindowsBody({ view, output, note, selected, onLegendChange }: { view: WindowsView; output: SimOutput; note: ReactNode; selected?: LegendSelection; onLegendChange?: (s: LegendSelection) => void }) {
   const scheme = useScheme()
-  const option = useMemo(() => windowsOption(view, scheme), [view, scheme])
+  const option = useMemo(() => windowsOption(view, scheme, selected), [view, scheme, selected])
   const s = view.summary
   const spreadRows = [
     { key: 'lumpSum' as const, below: null },
@@ -118,7 +135,7 @@ function WindowsBody({ view, output }: { view: WindowsView; output: SimOutput })
       <p data-testid="windows-count">{windowCountSentence(view)}</p>
 
       <h4 className="chart-title">Final value by start date</h4>
-      <EChart option={option} height={300} testId="windows-chart" label={windowsLabel(view)} />
+      <EChart option={option} height={300} testId="windows-chart" label={windowsLabel(view)} onLegendChange={onLegendChange} />
       <p className="hint chart-note">
         Each point is one window, placed at its start date. The lines use the same patterns as the main chart:{' '}
         {STRATEGIES.map((st, i) => (
@@ -171,6 +188,7 @@ function WindowsBody({ view, output }: { view: WindowsView; output: SimOutput })
         </li>
         <li>These are past results for the windows listed. Each row of the table is one start date.</li>
       </ul>
+      <BlockLimits note={note} />
     </div>
   )
 }

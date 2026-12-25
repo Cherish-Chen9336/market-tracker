@@ -14,7 +14,7 @@ export const MAX_MARKERS = 24
 const SYMBOLS = ['circle', 'diamond', 'triangle'] as const
 
 /** One line chart: each strategy's account value in RMB over time. Purchase markers belong to their line (hide the line, the markers go too). All lines start at the start amount. */
-export function simulatorOption(output: SimOutput, narrow = false, scheme: Scheme = 'light') {
+export function simulatorOption(output: SimOutput, narrow = false, scheme: Scheme = 'light', selected?: Record<string, boolean>) {
   const p = PALETTES[scheme]
   const colours = p.lines
   const series = STRATEGIES.map((s, i) => {
@@ -53,7 +53,7 @@ export function simulatorOption(output: SimOutput, narrow = false, scheme: Schem
     textStyle: { fontSize: 12, color: p.text },
     // On a phone the key wraps to a second row: the plot starts lower so the key never touches the "RMB" axis title.
     grid: { left: 64, right: 16, top: narrow ? 92 : 64, bottom: 28 },
-    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text }, data: STRATEGIES.map((s) => s.name) },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text }, data: STRATEGIES.map((s) => s.name), ...(selected && Object.keys(selected).length > 0 ? { selected } : {}) },
     tooltip: {
       ...tooltipLook(p),
       trigger: 'axis' as const,

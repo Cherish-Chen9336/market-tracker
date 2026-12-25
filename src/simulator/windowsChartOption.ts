@@ -4,7 +4,7 @@ import { LINE_PATTERN_NAMES } from './chartOption.ts'
 import { STRATEGIES, type WindowsView } from './model.ts'
 
 /** "Other start dates": each strategy's final value against the window's start date. Same colours and line patterns as the main chart. */
-export function windowsOption(view: WindowsView, scheme: Scheme = 'light') {
+export function windowsOption(view: WindowsView, scheme: Scheme = 'light', selected?: Record<string, boolean>) {
   const p = PALETTES[scheme]
   const colours = p.lines
   return {
@@ -13,7 +13,7 @@ export function windowsOption(view: WindowsView, scheme: Scheme = 'light') {
     textStyle: { fontSize: 12, color: p.text },
     // The legend wraps to two rows on a phone: the room under it keeps it clear of the RMB axis label.
     grid: { left: 64, right: 16, top: 88, bottom: 28 },
-    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text }, data: STRATEGIES.map((s) => s.name) },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text }, data: STRATEGIES.map((s) => s.name), ...(selected && Object.keys(selected).length > 0 ? { selected } : {}) },
     tooltip: {
       ...tooltipLook(p),
       trigger: 'axis' as const,

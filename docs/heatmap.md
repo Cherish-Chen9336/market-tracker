@@ -121,8 +121,8 @@ instead and the page shows a red "SAMPLE DATA - not real figures" banner.
 
 ## Members, sources and notes
 
-- **5Y and 10Y:** those views show only today's members of the index, including how they did before
-  they joined it. They do not show how the index itself did. A one-line caption says so under the map
+- **5Y and 10Y:** in those views the company boxes show only today's members of the index, including how they did before
+  they joined it. They do not show how the index itself did (the headline figure is the index's own price-only change). A one-line caption says so under the map
   and at the top of the "Search or browse" panel; the full sentence is in "Learn more".
 - **Sources:** the sources line at the bottom names the four data sources, including the companies list
   "from Wikipedia" (credit required by its licence).

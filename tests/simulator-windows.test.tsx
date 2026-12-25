@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../scripts/types.ts'
-import { App } from '../src/App.tsx'
+import { App, NOTE } from '../src/App.tsx'
 import { alignMarket, buyDipTiers, buyDips, comparePlans, dollarCostAveraging, EQUAL_TIERS, GROWING_TIERS, lumpSum, simulateWindows, summariseWindows, windowSpans } from '../src/calc/index.ts'
 import { formatPct, formatPctSigned, formatRmb } from '../src/format.ts'
 import { DEFAULTS, otherPlans, planLabel, runSimulation, windowCaption, windowCountSentence, windowsView, type SimInputs } from '../src/simulator/model.ts'
@@ -174,7 +174,8 @@ describe('"Other start dates"', () => {
     await openSection('Other start dates', 'windows-block')
     await openSection('The same period with other dip plans', 'plans-table')
     const text = (id: string) => screen.getByTestId(id).textContent!
-    const both = `${text('windows-block')} ${text('plans-block')}`
+    // The advice note ("Past results do not predict future results") is required inside both blocks; the wording check is on the rest.
+    const both = `${text('windows-block')} ${text('plans-block')}`.split(NOTE).join('')
     expect(both.match(/overlapping/gi)).toHaveLength(1)
     expect(both).not.toMatch(/\bbest\b|\bwinner\b|\brank\w*|\brecommend\w*|\bshould\b|\bwill\b|\bforecast\w*|\bpredict\w*|\bbetter\b|\bworse\b/i)
     expect(text('windows-block')).toMatch(/cut off at its last day/)

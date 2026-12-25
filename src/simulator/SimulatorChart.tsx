@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { EChart } from '../charts/EChart.tsx'
+import { EChart, type LegendSelection } from '../charts/EChart.tsx'
 import { MAX_MARKERS, simulatorOption } from './chartOption.ts'
 import { useScheme } from '../ui/theme.ts'
 import { STRATEGIES, type SimOutput } from './model.ts'
@@ -16,8 +16,8 @@ export function simChartLabel(output: SimOutput): string {
   return `Line chart of the RMB value of the lump sum, dollar-cost averaging and buying-dips accounts over time. ${markers} Every purchase is listed under "Purchases". The tables below give the end results and every purchase, not each day's value.`
 }
 
-export function SimulatorChart({ output, height, narrow = false }: { output: SimOutput; height: number; narrow?: boolean }) {
+export function SimulatorChart({ output, height, narrow = false, selected, onLegendChange }: { output: SimOutput; height: number; narrow?: boolean; selected?: LegendSelection; onLegendChange?: (s: LegendSelection) => void }) {
   const scheme = useScheme()
-  const option = useMemo(() => simulatorOption(output, narrow, scheme), [output, narrow, scheme])
-  return <EChart option={option} height={height} testId="sim-chart" label={simChartLabel(output)} />
+  const option = useMemo(() => simulatorOption(output, narrow, scheme, selected), [output, narrow, scheme, selected])
+  return <EChart option={option} height={height} testId="sim-chart" label={simChartLabel(output)} onLegendChange={onLegendChange} />
 }

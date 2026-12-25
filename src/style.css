@@ -36,6 +36,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs); line-height: 1.45; -webkit-text-size-adjust: 100%; }
 .app { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--pad) var(--s5); }
+.nowrap { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s5); padding: var(--s3) 0 var(--s2); }
 .topbar h1.brand { font-size: var(--fs-md); font-weight: 650; margin: 0; letter-spacing: -0.01em; }
@@ -223,6 +224,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .box-label { fill: #fff; font-weight: bold; stroke: rgba(0, 0, 0, 0.55); stroke-width: 2px; paint-order: stroke; dominant-baseline: central; }
 /* Simulator and compound screens: a settings panel at the left, the results at the right (stacked on a phone) */
 .screen-stack { margin-top: var(--s3); min-width: 0; }
+.compound .settings-panel + * { margin-top: var(--s4); }
 .result-head { margin: 0 0 var(--s4); }
 .settings-panel { margin: 0; border-top: 0; }
 .settings-panel > summary { list-style: none; display: none; }
@@ -273,7 +275,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .screen-stack { margin-top: 8px; }
   .figure-number { font-size: 28px; }
   .settings-panel { background: var(--soft); border-radius: var(--radius); padding: 0 var(--s4); }
-  .settings-panel[open] { padding-bottom: 4px; }
+  .settings-panel[open] { padding-bottom: var(--s4); }
+  /* On a phone the fields fill the card, so the dip plan frame (full width) and the fields line up. */
+  .field-row > label { max-width: none; }
   .settings-panel > summary { display: block; cursor: pointer; padding: 10px 0; min-height: 44px; }
   .settings-brief { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .settings-brief::after { content: ' \25BE'; }
@@ -317,7 +321,7 @@ table.results td.plan-message { text-align: left; color: var(--muted); }
 .windows-notes { margin: 8px 0 0; padding-left: 18px; }
 .windows-notes li { margin: 4px 0; }
 .chart-note { margin: 2px 0 4px; color: var(--muted); font-size: var(--fs-small); }
-.plan-line-results { display: none; margin: -4px 0 10px; }
+.plan-line-results { display: none; margin: var(--s3) 0 var(--s3); }
 @media (max-width: 699px) {
   .plan-line-results { display: block; }
 }
@@ -354,7 +358,7 @@ table.results td.plan-message { text-align: left; color: var(--muted); }
 .chart-area .tier-key { margin: var(--s1) 0 0; color: var(--ink); font-size: var(--fs-small); }
 /* On a phone the dip plan is told once, in the line under the folded settings; the copy inside the settings is not drawn (it stays for the dip field's Edit button). */
 @media (max-width: 699px) {
-  .plan-inline { display: none; }
+  .plan-inline.has-results-copy { display: none; }
 }
 @media (max-width: 699px) {
   .segmented.chart-switch button { padding: 0 var(--s2); }

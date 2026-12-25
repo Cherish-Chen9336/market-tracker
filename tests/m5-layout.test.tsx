@@ -201,8 +201,15 @@ describe('simulator: three large figures, the limits line, the note and the two 
     fireEvent.click(screen.getByText('Other start dates', { selector: 'summary' }))
     expect(await screen.findByTestId('windows-block')).toBeTruthy()
     expect(screen.getByTestId('windows-block').textContent).toMatch(/Same limits as above: no taxes, fees or inflation/)
-    expect(screen.getAllByTestId('note')).toHaveLength(1)
-    expect(screen.getByTestId('note').textContent).toBe(NOTE)
+    // The note stands once under the chart area, and once in each opened block that shows results, each with the limits that apply there.
+    expect(screen.getAllByTestId('note')).toHaveLength(3)
+    expect(screen.getByTestId('chart-area').nextElementSibling!.textContent).toBe(NOTE)
+    for (const id of ['plans-block', 'windows-block']) {
+      const block = within(screen.getByTestId(id))
+      expect(block.getByTestId('note').textContent, id).toBe(NOTE)
+      expect(block.getByTestId('block-limits-line').textContent, id).toBe(LIMITS_LINE)
+      expect(block.getByTestId('block-timing-limit').textContent, id).toBe(LIMITS[8])
+    }
     expect(screen.getByTestId('sim-limits-line')).toBeTruthy()
     // the whole screen, opened, says none of the banned words
     expect(screen.getByRole('main').textContent!).not.toMatch(/\bbest\b|\bwinner\b|you should|will grow/i)
@@ -347,13 +354,23 @@ describe('M6: one chart at a time', () => {
   })
   it('the dip plan is told once on a phone: the line under the folded settings stays, the copy inside the settings is not drawn', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    expect(css).toMatch(/@media \(max-width: 699px\) \{\s*\.plan-inline \{ display: none; \}/)
+    expect(css).toMatch(/@media \(max-width: 699px\) \{\s*\.plan-inline\.has-results-copy \{ display: none; \}/)
     atWidth(390, () => {
       goTo(wobble(), 'Simulator')
       expect(screen.getByTestId('plan-line-results').textContent).toBe('Buying dips: 5 tiers, 20% each; a tier can buy again after a new high.')
-      expect(screen.getByTestId('plan-line').className).toBe('plan-inline')
+      expect(screen.getByTestId('plan-line').className).toBe('plan-inline has-results-copy')
       // the dip field's Edit button is still there for the folded settings
       expect(document.querySelector('.settings-panel .edit-link')!.textContent).toContain('Edit') // inside the folded panel
+    })
+  })
+  it('on a phone with a bad amount the results copy is gone, so the copy inside the settings is the one drawn (not hidden)', () => {
+    atWidth(390, () => {
+      goTo(wobble(), 'Simulator')
+      type('Amount (RMB)', 'abc')
+      expect(screen.queryByTestId('plan-line-results')).toBeNull()
+      const inside = screen.getByTestId('plan-line')
+      expect(inside.textContent).toBe('5 tiers, 20% each; a tier can buy again after a new high.')
+      expect(inside.className).toBe('plan-inline')
     })
   })
   it('gives the account-value chart more room above the plot on a phone, so its key never touches the "RMB" title', async () => {

@@ -229,7 +229,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
                 <span className="details-name">{shown.name}</span> <span className="details-ticker">({shown.ticker})</span>
               </h3>
               <p className="details-meta">
-                {shown.sector} · Share {shown.share.toFixed(2)}%
+                {shown.sector} · <span className="nowrap">Share {shown.share.toFixed(2)}%</span>
               </p>
               <p className="details-big">
                 <span className="details-big-number" style={{ color: changeColour(shown.changes[period]) }}>
@@ -323,8 +323,8 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
               Market day: {snapshot.marketDay}. Data refreshed: {snapshot.refreshedAt}. This period starts from {snapshot.periodStarts[period] ?? 'n/a'}.
             </p>
             <p data-testid="members-note">
-              The 5Y and 10Y views show only today's members of the index, including how they did before they joined it. They do not show how
-              the index itself did.
+              In the 5Y and 10Y views the company boxes show only today's members of the index, including how they did before they joined it. They do not show how
+              the index itself did (the headline figure is the index's own price-only change).
             </p>
             <p>Changes are price changes adjusted for share splits; dividends are not counted.</p>
             <p className="hint">Hover or tap a box for details. Tap a sector name to zoom in; use the Sector drop-down above to zoom out.</p>
