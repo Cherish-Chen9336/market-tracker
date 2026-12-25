@@ -114,7 +114,7 @@ export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HE
       data: days.map((d) => ({
         value: [d.date, d.fall * 100],
         bought: d.bought,
-        tooltip: `${d.date}: ${percent(d.fall)} below the high. ${d.lines.join('. ')}.`,
+        tooltip: `${d.date}: ${percent(d.fall)} below its high so far. ${d.lines.join('. ')}.`,
         itemStyle: d.bought ? { color: DIP_COLOUR, borderColor: '#fff', borderWidth: 1 } : { color: '#fff', borderColor: DIP_COLOUR, borderWidth: 2 },
       })),
     },
@@ -129,7 +129,7 @@ export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HE
       // Only the fall line speaks here; the dashed tier lines are explained by their labels and the signal markers have their own details.
       formatter: (params: { seriesName?: string; value?: [string, number] }[] | { seriesName?: string; value?: [string, number] }) => {
         const p = (Array.isArray(params) ? params : [params]).find((x) => x.seriesName === 'Fall from the high')
-        return p?.value ? `${p.value[0]}: ${p.value[1].toFixed(1)}% below the high` : ''
+        return p?.value ? `${p.value[0]}: ${p.value[1].toFixed(1)}% below its high so far` : ''
       },
     },
     xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
@@ -186,7 +186,7 @@ export function fallsLabel(output: SimOutput): string {
   const deepest = falls.reduce((a, f) => (f.fall > a.fall ? f : a), falls[0])
   const days = signalDays(output).length
   return (
-    `Line chart of how far the price-only S&P 500 closed below its high (0% at the top), from ${falls[0].date} to ${falls[falls.length - 1].date}. ` +
+    `Line chart of how far the price-only S&P 500 closed below its high so far (0% at the top; a day that sets a new high shows 0%), from ${falls[0].date} to ${falls[falls.length - 1].date}. ` +
     `The deepest fall was ${percent(deepest.fall)} on ${deepest.date}. ` +
     `${tiers.length} dashed line${tiers.length === 1 ? '' : 's'} mark the tiers: ${tiers.map((t) => t.label).join('; ')}. ` +
     `${signals.length} signal${signals.length === 1 ? '' : 's'} on ${days} day${days === 1 ? '' : 's'}, shown as markers on the signal day: filled where a signal on this day led to a purchase at the next trading close, hollow where a signal day led to no purchase. ` +

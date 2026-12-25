@@ -249,11 +249,11 @@ describe('the tier editor', () => {
     type(/After a new high/, 'once')
     type(/Bought on the start day/, '25')
     type(/^The high/, 'rolling')
-    expect(screen.getByTestId('plan-line').textContent).toBe('5 tiers, 20% each; 25% bought on the start day; each tier buys at most once; the high is the highest close of the last 252 trading days.')
+    expect(screen.getByTestId('plan-line').textContent).toBe('5 tiers, 20% each; 25% bought on the start day; each tier buys at most once; the high is the highest close so far, within the last 252 trading days.')
     click('Fill: Growing')
     expect(screen.getByTestId('plan-line').textContent).toContain('shares 10, 15, 20, 25, 30%')
     click('Simple')
-    expect(screen.getByTestId('plan-line').textContent).toBe('4 parts, one bought at each 10% fall from the highest close since the start.')
+    expect(screen.getByTestId('plan-line').textContent).toBe('4 parts, one bought at each 10% fall from the highest close so far.')
     const how = screen.getByText('Learn more: how it works').closest('details')!
     expect(how.open).toBe(false)
     expect(how.textContent).toContain('one part is bought when the index closes a dip size below')
@@ -310,7 +310,7 @@ describe('the two charts and their text', () => {
     type('Start date', '2021-01-04')
     const region = screen.getByRole('region', { name: 'Tier signals table' })
     expect(region.tabIndex).toBe(0)
-    for (const h of ['Signal date', 'Tier (fall)', 'The high', 'The close', 'The fall', 'What happened', 'Bought on', 'Spent (RMB)']) expect(within(region).getByRole('columnheader', { name: h })).toBeTruthy()
+    for (const h of ['Signal date', 'Tier (fall)', 'The high so far', 'The close', 'The fall', 'What happened', 'Bought on', 'Spent (RMB)']) expect(within(region).getByRole('columnheader', { name: h })).toBeTruthy()
     // The disclosures that hold the tables are the browser's own details elements: focusable, opened with Enter or Space.
     for (const name of ['Tier signals', 'Purchases']) expect(screen.getByText(name, { selector: 'summary' }).closest('details')!.open).toBe(false)
     expect(within(screen.getByTestId('purchases-buyDips')).getByRole('columnheader', { name: /Cash left after this purchase/ })).toBeTruthy()
@@ -333,6 +333,30 @@ describe('the two charts and their text', () => {
     expect(LIMITS).toContain('The dip plans are tested only on the period of data in this page. A short history contains few large falls, so it says little about how such a plan behaves in general.')
     expect(screen.getByTestId('sim-limits').textContent).toContain('A short history contains few large falls')
     expect(screen.getByTestId('note').textContent).toMatch(/Not investment advice/)
+  })
+  it('says "so far" for the high everywhere, explains what the plan knows and when, and gives the next-close limit', () => {
+    open(wobble())
+    type('Start date', '2021-01-04')
+    const how = screen.getByText('Learn more: how it works').closest('details')!
+    const opts = [...(screen.getByLabelText(/^The high/) as HTMLSelectElement).options].map((o) => o.textContent)
+    expect(opts).toEqual(['Highest close so far (since the start day)', 'Highest close so far, last 252 trading days only'])
+    for (const plan of ['Tiers', 'Simple']) {
+      click(plan)
+      const t = how.textContent!
+      expect(t).toContain('What the plan knows, and when.')
+      expect(t).toContain('The high is the highest close up to that day; it never uses a later price.')
+      expect(t.indexOf('it never uses a later price')).toBeLessThan(t.indexOf('looks once per trading day'))
+      expect(t).toContain("cannot show what a buyer watching prices during the day, or buying at the next morning's opening price, would have got")
+      expect(t).toContain('Touching 94 at noon and closing at 97 gives no signal')
+      expect(t).toContain('highest close so far')
+    }
+    expect(LIMITS).toContain('We use the next close because our history contains daily closes. A real fund purchase could get a different price.')
+    expect(screen.getByTestId('sim-limits').textContent).toContain('A real fund purchase could get a different price.')
+    expect(screen.getByTestId('sim-limits-line').textContent).not.toContain('next close')
+    expect(screen.getByText(/A day that sets a new high shows 0%\./)).toBeTruthy()
+    const r = runSimulation(wobble(), { ...DEFAULTS, start: '2021-01-04' })
+    if (!r.ok) throw new Error(r.message)
+    expect(fallsLabel(r.output)).toContain('below its high so far')
   })
   it('flat prices: no signal, a clear sentence, and the signals area says so', () => {
     open(flat())

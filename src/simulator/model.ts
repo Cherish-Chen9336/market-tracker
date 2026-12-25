@@ -238,7 +238,7 @@ export function planLine(input: SimInputs): string | null {
     const dip = readNumber(input.dipPercent, 'the dip size')
     const parts = readNumber(input.parts, 'the number of parts')
     if ('message' in dip || 'message' in parts) return null
-    return `${parts.value} part${parts.value === 1 ? '' : 's'}, one bought at each ${dip.value}% fall from the highest close since the start.`
+    return `${parts.value} part${parts.value === 1 ? '' : 's'}, one bought at each ${dip.value}% fall from the highest close so far.`
   }
   const read = readTiers(input.tiers ?? [])
   const start = readNumber(input.startPercent ?? '0', 'the share bought on the start day')
@@ -249,7 +249,7 @@ export function planLine(input: SimInputs): string | null {
   const parts = [`${n} tier${n === 1 ? '' : 's'}, ${split}`]
   if (start.value > 0) parts.push(`${start.value}% bought on the start day`)
   parts.push(input.afterNewHigh === 'once' ? 'each tier buys at most once' : 'a tier can buy again after a new high')
-  if (input.high === 'rolling') parts.push('the high is the highest close of the last 252 trading days')
+  if (input.high === 'rolling') parts.push('the high is the highest close so far, within the last 252 trading days')
   return `${parts.join('; ')}.`
 }
 
@@ -361,7 +361,7 @@ export function sentence(key: StrategyKey, r: StrategyResult, output: SimOutput)
       const n = output.purchases[key].length
       const cash = r.cashLeft > 0 ? `; ${formatRmbPlain(r.cashLeft)} was still waiting as cash at the end` : ''
       if (output.dipPlan === 'simple') {
-        return `${lead}buying dips (${n} of ${output.parts} parts bought, one for each ${output.dipPercent}% fall from the highest close) turned ${start} into ${end}${rate}${cash}.`
+        return `${lead}buying dips (${n} of ${output.parts} parts bought, one for each ${output.dipPercent}% fall from the highest close so far) turned ${start} into ${end}${rate}${cash}.`
       }
       const noMoney = output.dips.signals.filter((x) => x.outcome === 'no-money').length
       const ended = output.dips.signals.filter((x) => x.outcome === 'data-ended').length
@@ -388,7 +388,7 @@ export function planLabel(key: PlanKey, output: SimOutput): string {
     case 'screenPlan':
       return `Buying dips as set here (${output.dipPlan === 'simple' ? 'Simple plan' : 'Tiers plan'})`
     case 'simple10x4':
-      return `Simple: 10% × 4 parts (${output.dips.high === 'rolling' ? 'high: last 252 days' : 'high: since the start'})`
+      return `Simple: 10% × 4 parts (${output.dips.high === 'rolling' ? 'high so far: last 252 days' : 'high so far, since the start'})`
     case 'equalAgain':
       return 'Equal tiers, buy again'
     case 'equalOnce':

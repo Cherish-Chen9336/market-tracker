@@ -60,7 +60,7 @@ describe('"The same period with other dip plans"', () => {
       'Lump sum',
       'Monthly buying (the whole period)',
       'Buying dips as set here (Tiers plan)',
-      'Simple: 10% × 4 parts (high: since the start)',
+      'Simple: 10% × 4 parts (high so far, since the start)',
       'Equal tiers, buy again',
       'Equal tiers, buy once',
       'Growing tiers, buy again',
@@ -302,10 +302,10 @@ describe('step 6.3 fix round (screen)', () => {
     expect([sum.getAttribute('role'), sum.getAttribute('tabindex'), sum.getAttribute('aria-label')]).toEqual(['region', '0', 'Summary table'])
     const r = runSimulation(long(), input())
     if (!r.ok) throw new Error(r.message)
-    expect(planLabel('simple10x4', r.output)).toBe('Simple: 10% × 4 parts (high: since the start)')
+    expect(planLabel('simple10x4', r.output)).toBe('Simple: 10% × 4 parts (high so far, since the start)')
     const rolling = runSimulation(long(), input({ high: 'rolling' }))
     if (!rolling.ok) throw new Error(rolling.message)
-    expect(planLabel('simple10x4', rolling.output)).toBe('Simple: 10% × 4 parts (high: last 252 days)')
+    expect(planLabel('simple10x4', rolling.output)).toBe('Simple: 10% × 4 parts (high so far: last 252 days)')
   })
 
   it('exactly one window: singular wording, no "overlapping", no overlap claim, and a visible marker on the one point', async () => {
