@@ -388,7 +388,7 @@ export function planLabel(key: PlanKey, output: SimOutput): string {
     case 'screenPlan':
       return `Buying dips as set here (${output.dipPlan === 'simple' ? 'Simple plan' : 'Tiers plan'})`
     case 'simple10x4':
-      return `Simple: 10% × 4 parts (${output.dips.high === 'rolling' ? 'high so far: last 252 days' : 'high so far, since the start'})`
+      return `Simple: 10% × 4 parts (${output.dips.high === 'rolling' ? 'high so far, last 252 trading days' : 'high so far, since the start'})`
     case 'equalAgain':
       return 'Equal tiers, buy again'
     case 'equalOnce':

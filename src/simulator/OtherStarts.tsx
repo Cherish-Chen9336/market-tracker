@@ -161,8 +161,7 @@ function WindowsBody({ view, output }: { view: WindowsView; output: SimOutput })
 
       <ul className="hint windows-notes">
         <li>
-          Each window is run on the data cut off at its last day: the high so far starts again at the window's first day, so with the last-252-days high the 252-day high is cut off at the
-          window's start too, and a dip signal on the window's last day buys nothing.
+          Each window is run on the data cut off at its last day: the high so far starts again at the window's first day (it never looks before it, whichever high is chosen), and a dip signal on the window's last day buys nothing.
         </li>
         <li>
           Same limits as above: no taxes, fees or inflation, waiting cash earns nothing, reference exchange rates, a hypothetical index investment. The dip plan

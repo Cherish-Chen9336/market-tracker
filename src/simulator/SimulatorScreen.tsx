@@ -43,7 +43,7 @@ export const LIMITS = [
   'This is a hypothetical investment in the index itself, not in a particular fund.',
   'It shows what happened in the past period above. The past does not predict the future.',
   'The dip plans are tested only on the period of data in this page. A short history contains few large falls, so it says little about how such a plan behaves in general.',
-  'We use the next close because our history contains daily closes. A real fund purchase could get a different price.',
+  "We model dip signals using the next trading day's close, and a real fund purchase could get a different price.",
 ]
 
 /** The complete list of limits on one line, kept in sight directly under the results. The full sentences are in the "Limits" disclosure. */
@@ -144,10 +144,10 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
                   </select>
                 </label>
                 <label>
-                  The high
+                  Highest close so far
                   <select value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
-                    <option value="start">Highest close so far (since the start day)</option>
-                    <option value="rolling">Highest close so far, last 252 trading days only</option>
+                    <option value="start">Since the start</option>
+                    <option value="rolling">252 trading days</option>
                   </select>
                 </label>
               </>
@@ -218,18 +218,18 @@ function HowItWorks({ first, last, plan }: { first: string; last: string; plan: 
         price-only index, whichever index you pick.{' '}
         {plan === 'simple'
           ? "Buying dips: one part is bought when the index closes a dip size below its highest close so far (counted from the start day), the next part at twice that fall, and so on; each purchase is made at the next trading day's close."
-          : "Buying dips, Tiers plan: the share bought on the start day is bought at that day's close. The rest, the dip money, is cut into 100 equal parts, and each tier owns as many parts as its share. When the index closes at or below a tier's fall from its high so far, that tier is reached and buys its parts at the next trading day's close. A close above every earlier close in the window is a new high: with \"Buy again\" every tier can then buy again from the money that is left, with \"Buy once\" each tier buys at most once. The high is the highest close so far: the highest close from the start day up to that day, or the highest close of the last 252 trading days up to that day. It never uses a later price. A signal on the last day buys nothing, and a tier reached when no money is left buys nothing; both are recorded under \"Tier signals\"."}
+          : "Buying dips, Tiers plan: the share bought on the start day is bought at that day's close. The rest, the dip money, is cut into 100 equal parts, and each tier owns as many parts as its share. When the index closes at or below a tier's fall from its high so far, that tier is reached and buys its parts at the next trading day's close. Each day's close is compared with the highest earlier close in the window; a close above every earlier close in the window is a new high: with \"Buy again\" every tier can then buy again from the money that is left, with \"Buy once\" each tier buys at most once. The high is the highest close so far in the window, which is either everything since the start day, or the last 252 trading days (today and at most 251 earlier closes, never before the start day). The high never uses a later price. A signal on the last day buys nothing, and a tier reached when no money is left buys nothing; both are recorded under \"Tier signals\"."}
       </p>
       <div className="hint" data-testid="what-plan-knows">
         <p>
           <strong>What the plan knows, and when.</strong> The high is the highest close up to that day; it never uses a later price. The plan
-          looks once per trading day, after the US market has closed. When a tier is reached, the amount is fixed that day and the purchase is
-          made at the close of the next trading day, whatever that close turns out to be. The page has one price per day, so it cannot show
+          looks once per trading day, after the US market has closed. If dip money remains and there is another trading day, the signal fixes
+          the RMB amount to spend that day. The next trading day's closing level and exchange rate then decide how many units it buys. The page has one price per day, so it cannot show
           what a buyer watching prices during the day, or buying at the next morning's opening price, would have got.
         </p>
         <p>
-          Example: say the highest close so far is 100. The 5% tier signals only if a day closes at 95 or lower. Touching 94 at noon and closing
-          at 97 gives no signal. Closing at 94 fixes the amount that day, and the purchase happens at the next trading day's close, whatever it is.
+          Example: suppose the plan has an unused 5% level, money left, and a high so far of 100. The 5% level signals only if a day closes at 95 or lower.
+          Touching 94 at noon and closing at 97 gives no 5% signal. Closing at 94 fixes the amount that day; the next trading day's close decides the price paid.
         </p>
       </div>
       <p className="hint">Markers sit on a line where that account bought; hover one for the amounts. A line with more than 24 purchase dates (usually dollar-cost averaging) has no markers, so its pattern stays clear: every purchase is listed under "Purchases". The three lines start at the same amount.</p>
@@ -403,7 +403,7 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
       <h3 className="chart-title">Account value in RMB over time</h3>
       <SimulatorChart output={output} height={compact ? 300 : 380} />
 
-      <h3 className="chart-title">Falls from the high, and the tiers</h3>
+      <h3 className="chart-title">Falls from the high so far, and the tiers</h3>
       <p className="hint chart-note">
         Grey line: how far the price-only index closed below its high so far (0% at the top). A day that sets a new high shows 0%. Dashed lines: each tier, with its fall and its share
         of the dip money. Filled dot: a signal on this day led to a purchase at the next trading close. Hollow dot: a signal day that led to

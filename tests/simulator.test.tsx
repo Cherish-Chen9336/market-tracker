@@ -593,7 +593,7 @@ describe('R3: cards, disclosures and the settings fold', () => {
       expect(panel.querySelector('summary')!.textContent).toContain('Edit settings')
       fireEvent.click(panel.querySelector('summary')!)
       expect(panel.open).toBe(true)
-      for (const label of ['Amount (RMB)', 'Start date', 'Index', /Spread the purchases over/, /Tier 1 fall/, /Bought on the start day/, /After a new high/, /The high/]) {
+      for (const label of ['Amount (RMB)', 'Start date', 'Index', /Spread the purchases over/, /Tier 1 fall/, /Bought on the start day/, /After a new high/, /Highest close so far/]) {
         const field = screen.getByLabelText(label) as HTMLElement
         expect(field.tabIndex, String(label)).toBeGreaterThanOrEqual(0)
         expect(panel.contains(field)).toBe(true)

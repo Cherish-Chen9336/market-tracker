@@ -240,7 +240,11 @@ checked at each close starting with the day after the start day:
 - Keep `high` = the highest signal-index close so far, counted from the start
   day up to the day being checked (the start day's own close is the first
   high; a later close is never used) and `k` = the number of dip levels
-  already triggered since `high` was last set (0 at the start).
+  already triggered since `high` was last set (0 at the start). The order on
+  each day: first compare today's close with the highest EARLIER close in the
+  window (all closes from the start day to yesterday; the Simple plan always
+  uses this window). A strictly higher close sets a new high and shows a 0%
+  fall; otherwise the levels below are checked against that earlier high.
 - While some parts are still unspent and the close is **at or below**
   `high x (1 - (k+1) x X)`: that is a signal for one more part; add 1 to `k`.
   (A fall through several levels in one day therefore gives several signals
@@ -420,9 +424,12 @@ original function for the Simple plan and tests that the shared loop
 reproduces it purchase by purchase (E10k).
 
 **What is known when.** The plan looks once per trading day, after the close.
-The high on a day is the highest close up to the day before, so it never uses
-a later price. When a tier is reached on day D, the day and the RMB amount are
-fixed on D; only the price paid is not yet known, because it is D+1's close.
+Each day's close is compared with the highest EARLIER close in the selected
+window (since the start, or the last 252 trading days: today plus at most 251
+earlier closes, never before the start day), so it never uses a later price.
+A strictly higher close sets a new high and shows a 0% fall. If dip money remains and there is another trading day, the signal fixes the
+RMB amount to spend that day. The next trading day's closing level and
+exchange rate then decide how many units it buys.
 Invented numbers: closes 100, 96, 92, 97, 88; the highest close so far is 100
 on each of those days. On the 3rd day (92) the 5% level (95) is reached: the
 amount is fixed that evening and the purchase is made at the next close, 97.
@@ -526,7 +533,7 @@ same dates and RMB amounts (the price paid and the units bought on D+1 may
 differ: they belong to D+1's close). Worked case, D = the 5th day (close 88,
 2022-01-07): the signal on the 3rd day (92 <= 95) buys 30,000 RMB at 97 on the
 4th day; on D, 88 <= 90 (high 100): the 10% tier signals, 30,000 RMB. The
-5th-day purchase is 30,000 RMB whether that day closes at 85 (bought at 85)
+sixth-day purchase is 30,000 RMB whether that day closes at 85 (bought at 85)
 or at 1,000 (bought at 1,000); the signal itself is identical. Run for the
 Tiers plan with both highs (the rolling one with a 4-day window, a setting of
 the code, so that a peak really leaves the window), buy again and buy once,
@@ -567,8 +574,8 @@ rule did with past prices. It is not advice and not a forecast.
 All three strategies use the **same start and the same end**, the same amount and the same index. A window's result is
 **exactly the same strategy run on the data cut off at the window's last day**, starting on the window's first day:
 
-- the high starts afresh at the window's first day (the highest close "since the start" and the 252-day high never look
-  before it);
+- the high starts afresh at the window's first day (the highest close so far within that window, whether since the start or over
+  the last 252 trading days, never looks before it);
 - a dip signal on the window's last day buys nothing (outcome "data ended"), as in section 10, even if the next day in
   the full data would have been a purchase day;
 - dollar-cost averaging is section 5 run on the cut data, from the window's first trading day (that is the start date it

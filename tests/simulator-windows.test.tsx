@@ -175,7 +175,7 @@ describe('"Other start dates"', () => {
     expect(both.match(/overlapping/gi)).toHaveLength(1)
     expect(both).not.toMatch(/\bbest\b|\bwinner\b|\brank\w*|\brecommend\w*|\bshould\b|\bwill\b|\bforecast\w*|\bpredict\w*|\bbetter\b|\bworse\b/i)
     expect(text('windows-block')).toMatch(/cut off at its last day/)
-    expect(text('windows-block')).toMatch(/252-day high is cut off at the window's start too/)
+    expect(text('windows-block')).toMatch(/never looks before it, whichever high is chosen/)
     expect(text('windows-block')).toMatch(/no taxes, fees or inflation/)
     expect(text('windows-block')).toMatch(/tested only on the period of data in this page/)
     expect(text('windows-count')).not.toMatch(/\b(ended|was|were) (better|worse|best)\b/)
@@ -201,7 +201,7 @@ describe('"Other start dates"', () => {
     const snap = long()
     open(snap)
     type('Start date', START)
-    type('The high', 'rolling')
+    type('Highest close so far', 'rolling')
     await openSection('Other start dates', 'windows-block')
     const days = daysOf(snap)
     const dip = { kind: 'tiers' as const, tiers: EQUAL_TIERS, startPercent: 0, afterNewHigh: 'again' as const, high: 'rolling' as const }
@@ -305,7 +305,7 @@ describe('step 6.3 fix round (screen)', () => {
     expect(planLabel('simple10x4', r.output)).toBe('Simple: 10% × 4 parts (high so far, since the start)')
     const rolling = runSimulation(long(), input({ high: 'rolling' }))
     if (!rolling.ok) throw new Error(rolling.message)
-    expect(planLabel('simple10x4', rolling.output)).toBe('Simple: 10% × 4 parts (high so far: last 252 days)')
+    expect(planLabel('simple10x4', rolling.output)).toBe('Simple: 10% × 4 parts (high so far, last 252 trading days)')
   })
 
   it('exactly one window: singular wording, no "overlapping", no overlap claim, and a visible marker on the one point', async () => {

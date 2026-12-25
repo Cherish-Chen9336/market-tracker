@@ -247,6 +247,64 @@ describe('E10n a later price changes nothing earlier', () => {
       }
     })
   }
+  describe('an interior start: rows before the start day, then the same closes', () => {
+    // Three rows before the start (far from the later closes), then BASE. A bug that peeks only when the start is partway
+    // through the history, or that lets the rows before the start in, would show here.
+    const PREFIX = [300, 40, 250]
+    const full = [...PREFIX, ...BASE]
+    const all = consecutive(full)
+    const startDate = all[PREFIX.length].date
+    const rebuilt = (closes: number[]) => consecutive(closes)
+    const names = (d: number) => variants(d).map((v) => v.name)
+    const sameUpTo = (a: StrategyResult, b: StrategyResult, dDate: string, nextDate: string, label: string) => {
+      const upTo = <T extends { date: string }>(rows: T[], last: string) => rows.filter((r) => r.date <= last)
+      expect(upTo(b.ledger, dDate), `${label}: ledger up to D`).toEqual(upTo(a.ledger, dDate))
+      expect(upTo(b.purchases, dDate), `${label}: purchases up to D`).toEqual(upTo(a.purchases, dDate))
+      const dated = (r: StrategyResult) => upTo(r.purchases, nextDate).map((x) => [x.date, x.rmb])
+      expect(dated(b), `${label}: purchase dates and RMB up to D+1`).toEqual(dated(a))
+    }
+    it('has a known purchase after the start, and the rows before the start change nothing', () => {
+      const a = buyDipTiers(all, startDate, AMOUNT, { tiers })
+      expect(spent(a).find((x) => x[0] === all[PREFIX.length + 3].date)).toEqual([all[PREFIX.length + 3].date, 30_000, 97])
+      for (const other of [[1, 1, 1], [9999, 5, 700]]) {
+        const b = buyDipTiers(rebuilt([...other, ...BASE]), startDate, AMOUNT, { tiers })
+        expect(b.purchases).toEqual(a.purchases)
+        expect(b.signals).toEqual(a.signals)
+      }
+    })
+    for (let d = 0; d < BASE.length - 1; d++) {
+      it(`E10n interior start, Tiers and both Simple code paths: every later price replaced, D = day ${d} after the start`, () => {
+        const dDate = all[PREFIX.length + d].date
+        const nextDate = all[PREFIX.length + d + 1].date
+        const vs = variants(d).map((v) => ({ name: v.name, closes: [...PREFIX, ...v.closes] }))
+        expect(vs.map((v) => v.name)).toEqual(names(d))
+        for (const { name: caseName, options } of cases) {
+          const a = buyDipTiers(all, startDate, AMOUNT, options)
+          const fallsA = fallFromHigh(all, startDate, options)
+          for (const v of vs) {
+            const label = `interior; ${caseName}; ${v.name}`
+            const b = buyDipTiers(rebuilt(v.closes), startDate, AMOUNT, options)
+            expect(b.signals.filter((x) => x.signalDate <= dDate), `${label}: signals up to D`).toEqual(a.signals.filter((x) => x.signalDate <= dDate))
+            const fb = fallFromHigh(rebuilt(v.closes), startDate, options)
+            expect(fb.filter((x) => x.date <= dDate), `${label}: falls up to D`).toEqual(fallsA.filter((x) => x.date <= dDate))
+            sameUpTo(a, b, dDate, nextDate, label)
+          }
+        }
+        for (const high of ['start', 'rolling'] as const) {
+          const options = { parts: 4, dip: 0.05, high, rollingDays: 4 }
+          const withSignals = buyDipsWithSignals(all, startDate, AMOUNT, options)
+          const original = buyDips(all, startDate, AMOUNT, { parts: 4, dip: 0.05 })
+          for (const v of vs) {
+            const label = `interior; Simple, ${high}; ${v.name}`
+            const b = buyDipsWithSignals(rebuilt(v.closes), startDate, AMOUNT, options)
+            expect(b.signals.filter((x) => x.signalDate <= dDate), `${label}: signals up to D`).toEqual(withSignals.signals.filter((x) => x.signalDate <= dDate))
+            sameUpTo(withSignals, b, dDate, nextDate, label)
+            if (high === 'start') sameUpTo(original, buyDips(rebuilt(v.closes), startDate, AMOUNT, { parts: 4, dip: 0.05 }), dDate, nextDate, `interior; buyDips; ${v.name}`)
+          }
+        }
+      })
+    }
+  })
   it('E10n the document example: the signal on D is the same, the purchase on D+1 pays D+1\'s own close', () => {
     const closes = [100, 96, 92, 97, 88]
     const options = { tiers, afterNewHigh: 'again' } as const
