@@ -43,7 +43,7 @@ export function legendLabel(change: number): string {
   return pct === 0 || Number(text) === 0 ? '0%' : `${pct > 0 ? '+' : '-'}${text}%`
 }
 
-const MEMBERS_CAPTION = "5Y and 10Y show today's index members only, including how they did before they joined. Not the index's own history."
+const MEMBERS_CAPTION = "On 5Y and 10Y the tiles show today's index members only, including how they did before they joined. The tiles are not the index's own history."
 
 /**
  * The map's height: the window's height less what sits above the map and everything below it (details, the members caption on 5Y and

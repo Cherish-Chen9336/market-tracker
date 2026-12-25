@@ -12,7 +12,7 @@ import type { Snapshot } from '../scripts/types.ts'
 
 // The charts need a real browser; they are replaced by a stand-in that shows the option it was given.
 vi.mock('../src/charts/EChart.tsx', () => ({
-  EChart: ({ option, testId, height }: { option: unknown; testId: string; height: number }) => <script type="application/json" data-testid={testId} data-height={height}>{JSON.stringify(option)}</script>,
+  EChart: ({ option, testId, height, label }: { option: unknown; testId: string; height: number; label: string }) => <script type="application/json" data-testid={testId} data-height={height} data-label={label}>{JSON.stringify(option)}</script>,
 }))
 afterEach(cleanup)
 
@@ -170,7 +170,7 @@ describe('simulator: three large figures, the limits line, the note and the two 
     const note = screen.getByTestId('note')
     expect(note.textContent).toBe(NOTE)
     expect(note.closest('details,h1,h2,h3')).toBeNull()
-    expect(screen.getByTestId('cash-chart').compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByTestId('chart-area').compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const groups = [...document.querySelectorAll('.group-title')]
     expect(groups.map((g) => g.textContent)).toEqual(['Look closer', 'About these results'])
     for (const g of groups) expect(note.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -286,5 +286,87 @@ describe('chart restyle (colours, grid and labels only)', () => {
     const option = JSON.parse(screen.getByTestId('sim-chart').textContent!) as { series: { lineStyle: { type: string } }[]; yAxis: { splitLine: { lineStyle: { color: string } } } }
     expect(option.series.map((s) => s.lineStyle.type)).toEqual(['solid', 'dashed', 'dotted'])
     expect(option.yAxis.splitLine.lineStyle.color).toBe('#eceef2')
+  })
+})
+
+describe('M6: one chart at a time', () => {
+  const pressed = () => [...screen.getByRole('group', { name: 'Chart' }).querySelectorAll('button')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}`)
+  const charts = () => ['sim-chart', 'falls-chart', 'cash-chart'].filter((id) => screen.queryByTestId(id))
+  const choose = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Chart' })).getByRole('button', { name }))
+  it('shows the Account value chart first, with a three-way switch that says which is shown, and exactly one chart', () => {
+    goTo(wobble(), 'Simulator')
+    type('Start date', '2021-01-04')
+    expect(pressed()).toEqual(['Account value:true', 'Falls and tiers:false', 'Cash waiting:false'])
+    expect(charts()).toEqual(['sim-chart'])
+    expect(screen.getByRole('heading', { name: 'Account value in RMB over time' })).toBeTruthy()
+    // the switch is made of real buttons (keyboard operable, reachable by Tab)
+    for (const b of screen.getByRole('group', { name: 'Chart' }).querySelectorAll('button')) {
+      expect(b.tagName).toBe('BUTTON')
+      expect(b.tabIndex).toBeGreaterThanOrEqual(0)
+    }
+  })
+  it('each chart keeps its name, its note and its key text, and the tables it refers to stay reachable', () => {
+    goTo(wobble(), 'Simulator')
+    type('Start date', '2021-01-04')
+    expect(screen.getByTestId('sim-chart').getAttribute('data-label')).toContain('Line chart of the RMB value')
+    choose('Falls and tiers')
+    expect(pressed()).toEqual(['Account value:false', 'Falls and tiers:true', 'Cash waiting:false'])
+    expect(charts()).toEqual(['falls-chart'])
+    expect(screen.getByRole('heading', { name: 'Falls from the high so far, and the tiers' })).toBeTruthy()
+    expect(screen.getByTestId('falls-chart').getAttribute('data-label')).toContain('Tier signals')
+    expect(screen.getByText(/Filled dot: a signal on this day led to a purchase/)).toBeTruthy()
+    expect(screen.getByTestId('tier-key').textContent).toMatch(/^Tiers: 5% → 20% of the dip money/)
+    choose('Cash waiting')
+    expect(charts()).toEqual(['cash-chart'])
+    expect(screen.queryByTestId('tier-key')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Cash waiting' })).toBeTruthy()
+    expect(screen.getByTestId('cash-chart').getAttribute('data-label')).toContain('Purchases')
+    expect(screen.getByText(/The cash the buying-dips account has not yet spent/)).toBeTruthy()
+    // the tables the charts refer to
+    for (const name of ['Tier signals', 'Purchases']) expect(screen.getByText(name, { selector: 'summary' })).toBeTruthy()
+    // the note is directly under the chart area whichever chart is shown
+    expect(screen.getByTestId('chart-area').nextElementSibling).toBe(screen.getByTestId('note'))
+  })
+  it('the chosen chart stays chosen when any input changes, also through a bad input, and shows the new results', () => {
+    goTo(wobble(), 'Simulator')
+    type('Start date', '2021-01-04')
+    choose('Cash waiting')
+    const before = screen.getByTestId('cash-chart').textContent
+    type('Amount (RMB)', '50000')
+    expect(pressed()).toEqual(['Account value:false', 'Falls and tiers:false', 'Cash waiting:true'])
+    expect(screen.getByTestId('cash-chart').textContent).not.toBe(before)
+    type('Amount (RMB)', 'abc')
+    expect(screen.queryByRole('group', { name: 'Chart' })).toBeNull() // bad input: no switch
+    for (const id of ['sim-chart', 'falls-chart', 'cash-chart']) expect(screen.queryByTestId(id)).toBeNull()
+    type('Amount (RMB)', '100000')
+    expect(pressed()).toEqual(['Account value:false', 'Falls and tiers:false', 'Cash waiting:true'])
+    choose('Falls and tiers')
+    type('Index', 'price')
+    expect(pressed()[1]).toBe('Falls and tiers:true')
+    expect(charts()).toEqual(['falls-chart'])
+  })
+  it('the dip plan is told once on a phone: the line under the folded settings stays, the copy inside the settings is not drawn', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).toMatch(/@media \(max-width: 699px\) \{\s*\.plan-inline \{ display: none; \}/)
+    atWidth(390, () => {
+      goTo(wobble(), 'Simulator')
+      expect(screen.getByTestId('plan-line-results').textContent).toBe('Buying dips: 5 tiers, 20% each; a tier can buy again after a new high.')
+      expect(screen.getByTestId('plan-line').className).toBe('plan-inline')
+      // the dip field's Edit button is still there for the folded settings
+      expect(document.querySelector('.settings-panel .edit-link')!.textContent).toContain('Edit') // inside the folded panel
+    })
+  })
+  it('gives the account-value chart more room above the plot on a phone, so its key never touches the "RMB" title', async () => {
+    const { simulatorOption } = await import('../src/simulator/chartOption.ts')
+    goTo(wobble(), 'Simulator')
+    const wide = JSON.parse(screen.getByTestId('sim-chart').textContent!) as { grid: { top: number } }
+    cleanup()
+    atWidth(390, () => {
+      goTo(wobble(), 'Simulator')
+      const narrow = JSON.parse(screen.getByTestId('sim-chart').textContent!) as { grid: { top: number }; series: { data: unknown[] }[] }
+      expect(narrow.grid.top).toBeGreaterThan(wide.grid.top)
+      expect(narrow.series.map((s) => s.data.length)).toEqual((wide as unknown as { series: { data: unknown[] }[] }).series.map((s) => s.data.length))
+    })
+    expect(typeof simulatorOption).toBe('function')
   })
 })

@@ -29,7 +29,16 @@ const open = (snapshot: Snapshot) => {
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 const cell = (row: string) => screen.getByTestId(`buyDips:${row}`).textContent
-const json = (id: string) => JSON.parse(screen.getByTestId(id).textContent!)
+/** One chart is shown at a time (M6): pick the chart a test wants before reading it. */
+const CHART_BUTTON: Record<string, string> = { 'sim-chart': 'Account value', 'falls-chart': 'Falls and tiers', 'cash-chart': 'Cash waiting' }
+const showChart = (name: string) => {
+  const b = screen.getByRole('button', { name })
+  if (b.getAttribute('aria-pressed') !== 'true') fireEvent.click(b)
+}
+const json = (id: string) => {
+  showChart(CHART_BUTTON[id])
+  return JSON.parse(screen.getByTestId(id).textContent!)
+}
 const daysOf = (snap: Snapshot, mode: 'total' | 'price' = 'total') =>
   alignMarket(snap.index.map((r) => ({ date: r.date, level: mode === 'total' ? r.level : r.priceLevel, priceLevel: r.priceLevel })), snap.fx)
 
@@ -317,7 +326,9 @@ describe('the two charts and their text', () => {
     // The disclosures that hold the tables are the browser's own details elements: focusable, opened with Enter or Space.
     for (const name of ['Tier signals', 'Purchases']) expect(screen.getByText(name, { selector: 'summary' }).closest('details')!.open).toBe(false)
     expect(within(screen.getByTestId('purchases-buyDips')).getByRole('columnheader', { name: /Cash left after this purchase/ })).toBeTruthy()
+    showChart('Falls and tiers')
     expect(screen.getByTestId('falls-chart').getAttribute('data-label')).toContain('Tier signals')
+    showChart('Cash waiting')
     expect(screen.getByTestId('cash-chart').getAttribute('data-label')).toContain('Purchases')
   })
   it('the Simple plan draws the same two charts from the same signal loop', () => {
@@ -359,6 +370,7 @@ describe('the two charts and their text', () => {
     expect(LIMITS).toContain("We price purchases triggered by dip signals at the next trading day's close, and a real fund purchase could get a different price.")
     expect(screen.getByTestId('sim-limits').textContent).toContain('a real fund purchase could get a different price.')
     expect(screen.getByTestId('sim-limits-line').textContent).not.toContain('next close')
+    showChart('Falls and tiers')
     expect(screen.getByText(/A day that sets a new high shows 0%\./)).toBeTruthy()
     const r = runSimulation(wobble(), { ...DEFAULTS, start: '2021-01-04' })
     if (!r.ok) throw new Error(r.message)
@@ -388,6 +400,7 @@ describe('step 6.2 fix round', () => {
   it('legends: the filled dot is the signal day, money moves at the next trading close (text, screen-reader text)', () => {
     open(wobble())
     type('Start date', '2021-01-04')
+    showChart('Falls and tiers')
     const note = screen.getByText(/Filled dot:/).textContent!
     expect(note).toContain('Filled dot: a signal on this day led to a purchase at the next trading close.')
     expect(note).toContain('Hollow dot: a signal day that led to no purchase.')
@@ -483,6 +496,7 @@ describe('step 6.2 fix round', () => {
     open(wobble())
     type('Start date', '2021-01-04')
     type('Tier 2 fall (%)', '5.01')
+    showChart('Falls and tiers')
     expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 5% → 20% of the dip money, 5.01% → 20%, 15% → 20%, 20% → 20%, 30% → 20%')
     click('Simple')
     expect(screen.getByTestId('tier-key').textContent).toBe('Tiers: 10% → 1/4 of the dip money, 20% → 1/4, 30% → 1/4, 40% → 1/4')

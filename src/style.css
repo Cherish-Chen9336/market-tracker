@@ -327,3 +327,17 @@ table.results td.plan-message { text-align: left; color: var(--muted); }
   .b-sector { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .browse-top input { font-size: 16px; }
 }
+
+/* One chart at a time: the title and the switch share a row (the switch drops under the title on a narrow screen). */
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); margin-top: var(--s5); }
+.chart-head .chart-title { margin: 0; }
+.chart-switch { max-width: 100%; }
+.chart-area .chart-note { margin: var(--s2) 0 0; max-width: 78ch; }
+.chart-area .tier-key { margin: var(--s1) 0 0; color: var(--ink); font-size: var(--fs-small); }
+/* On a phone the dip plan is told once, in the line under the folded settings; the copy inside the settings is not drawn (it stays for the dip field's Edit button). */
+@media (max-width: 699px) {
+  .plan-inline { display: none; }
+}
+@media (max-width: 699px) {
+  .segmented.chart-switch button { padding: 0 var(--s2); }
+}

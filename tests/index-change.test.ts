@@ -30,6 +30,13 @@ describe('E12 the index\'s own price change (docs/calculations.md, section 12)',
     expect(indexPriceChange([{ date: '2026-01-02', priceLevel: Number.NaN }, rows[1]], '2026-01-02', '2026-01-05')).toBeNull()
     expect(indexPriceChange([rows[0], { date: '2026-01-05', priceLevel: -5 }], '2026-01-02', '2026-01-05')).toBeNull()
   })
+  it('E12 a result that is not a finite number gives null, never Infinity', () => {
+    const at = (a: number, b: number) => indexPriceChange([{ date: '2026-01-02', priceLevel: a }, { date: '2026-01-05', priceLevel: b }], '2026-01-02', '2026-01-05')
+    expect(at(1, 1e307)).toBeNull() // the ratio is finite but 100 times it is not
+    expect(at(1e-308, 1e308)).toBeNull() // the ratio itself overflows
+    expect(at(1, 1e306)).toBe(1e306 - 1) // just inside the limit it is still a number
+    expect(at(7000, 7070)).toBeCloseTo(0.01, 12)
+  })
   it('uses the price-only level, never the dividends-reinvested one', () => {
     const both = [
       { date: '2026-01-02', level: 100, priceLevel: 7000 },

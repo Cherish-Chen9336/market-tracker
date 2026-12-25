@@ -15,7 +15,7 @@ export function simChartLabel(output: SimOutput): string {
   return `Line chart of the RMB value of the lump sum, dollar-cost averaging and buying-dips accounts over time. ${markers} Every purchase is listed under "Purchases". The tables below give the end results and every purchase, not each day's value.`
 }
 
-export function SimulatorChart({ output, height }: { output: SimOutput; height: number }) {
-  const option = useMemo(() => simulatorOption(output), [output])
+export function SimulatorChart({ output, height, narrow = false }: { output: SimOutput; height: number; narrow?: boolean }) {
+  const option = useMemo(() => simulatorOption(output, narrow), [output, narrow])
   return <EChart option={option} height={height} testId="sim-chart" label={simChartLabel(output)} />
 }

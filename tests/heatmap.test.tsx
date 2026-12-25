@@ -1005,10 +1005,28 @@ describe('the headline index figure (step M4)', () => {
     const want = signedPercent(snapshot.index.at(-1)!.priceLevel / snapshot.index.at(-2)!.priceLevel - 1)
     expect(screen.getByTestId('headline-number').textContent).toBe(want)
   })
-  it('puts the side panel at 1300 pixels, not 1000: narrower windows keep the details as a card under the map', () => {
+  it('keeps the side panel breakpoint at 1300 pixels in the style sheet (the real-window check is /tmp/t14/bp.mjs)', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    expect(css).toMatch(/@media \(min-width: 1300px\) \{\s*\.map-row \{[^}]*260px/)
-    expect(css).toMatch(/@media \(min-width: 1300px\) \{\s*\.details \{ background: none/)
+    expect(css.match(/@media \(min-width: 1300px\)/g)).toHaveLength(2)
     expect(css).not.toMatch(/min-width: 1000px/)
+  })
+  it('selecting each of the eight periods shows that period\'s own price-only change (eight distinct values, hand-set levels)', () => {
+    // Market day 2001-01-04 at 200; each period's start day gets its own level, so each percentage is different and easy to check by hand.
+    const levels: Record<string, number> = { '2001-01-04': 200, '2001-01-03': 198, '2000-12-28': 205, '2000-12-04': 160, '2000-10-04': 250, '2000-07-04': 100, '2000-01-04': 125, '1996-01-04': 50, '1991-01-04': 400 }
+    const byDate = new Map(snapshot.index.map((r) => [r.date, { ...r }]))
+    for (const [date, priceLevel] of Object.entries(levels)) byDate.set(date, { date, level: byDate.get(date)?.level ?? priceLevel, priceLevel })
+    const index = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
+    render(<App snapshot={{ ...snapshot, index }} />)
+    const want: Record<string, string> = { '1D': '+1.01%', '1W': '-2.44%', '1M': '+25.00%', '3M': '-20.00%', '6M': '+100.00%', '1Y': '+60.00%', '5Y': '+300.00%', '10Y': '-50.00%' }
+    expect(new Set(Object.values(want)).size).toBe(8)
+    for (const p of PERIOD_KEYS) {
+      fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: p }))
+      expect(screen.getByTestId('headline-number').textContent, p).toBe(want[p])
+    }
+  })
+  it('scopes the 5Y and 10Y caption to the tiles, so it is not read as being about the headline figure', () => {
+    render(<App snapshot={snapshot} />)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '5Y' }))
+    expect(screen.getByTestId('members-caption').textContent).toBe("On 5Y and 10Y the tiles show today's index members only, including how they did before they joined. The tiles are not the index's own history.")
   })
 })

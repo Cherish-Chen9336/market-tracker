@@ -675,7 +675,8 @@ dividends-reinvested level that the simulator values by default, so this figure 
 
 **Limits.** Only the percentage is shown, not the level. No dividends, taxes, fees or inflation. If the start day is
 missing, or the index has no level (or no positive level) on the start day or on the market day, the page shows "n/a",
-never a number.
+never a number. The same applies if the division, or the percentage made from it, is too large to be a finite number (for example a start
+level of 1 and a market-day level of 1e307).
 
 **E12.** (Invented numbers.) The price-only level is 7,000.00 on the start day and 7,070.00 on the market day:
 7,070 / 7,000 - 1 = 0.01, so the figure is **+1.00%**. With a level of 6,930.00 on the market day the figure is

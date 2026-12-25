@@ -61,6 +61,8 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   const result = useMemo(() => runSimulation(snapshot, input), [snapshot, input])
   const compact = useCompact()
   const [editing, setEditing] = useState(false)
+  // The chart that is shown (one at a time). It is kept here, not in the results, so it stays chosen through any change of input.
+  const [chartChoice, setChartChoice] = useState<ChartChoice>('value')
   const plan = input.dipPlan ?? 'simple'
   const line = planLine(input)
 
@@ -111,7 +113,9 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
               <span className="dip-label">Buying dips</span>
               <span className="dip-text">
                 {line ? (
-                  <span data-testid="plan-line">{line}</span>
+                  <span className="plan-inline" data-testid="plan-line">
+                    {line}
+                  </span>
                 ) : (
                   <span className="dip-check">The dip settings need a look: press Edit.</span>
                 )}
@@ -175,7 +179,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
       </SettingsPanel>
 
       {result.ok ? (
-        <Results output={result.output} compact={compact} first={first} last={last} planText={line} note={noteSlot} />
+        <Results output={result.output} compact={compact} first={first} last={last} planText={line} note={noteSlot} chart={chartChoice} onChart={setChartChoice} />
       ) : (
         <>
           <p className="problem" role="alert" data-testid="sim-message">
@@ -363,7 +367,32 @@ function ResultHead({ output }: { output: SimOutput }) {
   )
 }
 
-function Results({ output, compact, first, last, planText, note }: { output: SimOutput; compact: boolean; first: string; last: string; planText: string | null; note: ReactNode }) {
+export type ChartChoice = 'value' | 'falls' | 'cash'
+const CHART_CHOICES: { value: ChartChoice; label: string }[] = [
+  { value: 'value', label: 'Account value' },
+  { value: 'falls', label: 'Falls and tiers' },
+  { value: 'cash', label: 'Cash waiting' },
+]
+
+function Results({
+  output,
+  compact,
+  first,
+  last,
+  planText,
+  note,
+  chart,
+  onChart,
+}: {
+  output: SimOutput
+  compact: boolean
+  first: string
+  last: string
+  planText: string | null
+  note: ReactNode
+  chart: ChartChoice
+  onChart: (c: ChartChoice) => void
+}) {
   const { sim, mode } = output
   const levelName = mode === 'total' ? 'dividends reinvested' : 'price only'
   const yearly = (r: (typeof sim)['lumpSum']) => (r.yearlyRate === null ? 'n/a (no time passed)' : formatPctSigned(r.yearlyRate))
@@ -425,25 +454,37 @@ function Results({ output, compact, first, last, planText, note }: { output: Sim
 
       <LimitsLine />
 
-      <h3 className="chart-title">Account value in RMB over time</h3>
-      <SimulatorChart output={output} height={compact ? 300 : 380} />
+      {/* One chart at a time: the switch says which; each chart keeps its name, its note and (for the falls chart) its key text. */}
+      <div className="chart-area" data-testid="chart-area">
+        <div className="chart-head">
+          <h3 className="chart-title">
+            {chart === 'value' ? 'Account value in RMB over time' : chart === 'falls' ? 'Falls from the high so far, and the tiers' : 'Cash waiting'}
+          </h3>
+          <Segmented<ChartChoice> className="chart-switch" label="Chart" options={CHART_CHOICES} value={chart} onChange={onChart} />
+        </div>
+        {chart === 'value' && <SimulatorChart output={output} height={compact ? 300 : 380} narrow={compact} />}
+        {chart === 'falls' && (
+          <>
+            <FallsChart output={output} height={compact ? 240 : 260} narrow={compact} />
+            <p className="hint chart-note">
+              Grey line: how far the price-only index closed below its high so far (0% at the top). A day that sets a new high shows 0%. Dashed lines: each tier, with its fall and its share
+              of the dip money. Filled dot: a signal on this day led to a purchase at the next trading close. Hollow dot: a signal day that led to
+              no purchase. Every signal is written out under "Tier signals".
+            </p>
+            <p className="hint tier-key" data-testid="tier-key">
+              {tierKey(output)}
+            </p>
+          </>
+        )}
+        {chart === 'cash' && (
+          <>
+            <CashChart output={output} height={compact ? 170 : 180} narrow={compact} />
+            <p className="hint chart-note">The cash the buying-dips account has not yet spent. The cash left after each single purchase is the last column under "Purchases".</p>
+          </>
+        )}
+      </div>
 
-      <h3 className="chart-title">Falls from the high so far, and the tiers</h3>
-      <p className="hint chart-note">
-        Grey line: how far the price-only index closed below its high so far (0% at the top). A day that sets a new high shows 0%. Dashed lines: each tier, with its fall and its share
-        of the dip money. Filled dot: a signal on this day led to a purchase at the next trading close. Hollow dot: a signal day that led to
-        no purchase. Every signal is written out under "Tier signals".
-      </p>
-      <FallsChart output={output} height={compact ? 240 : 260} narrow={compact} />
-      <p className="hint tier-key" data-testid="tier-key">
-        {tierKey(output)}
-      </p>
-
-      <h3 className="chart-title">Cash waiting</h3>
-      <p className="hint chart-note">The cash the buying-dips account has not yet spent. The cash left after each single purchase is the last column under "Purchases".</p>
-      <CashChart output={output} height={compact ? 170 : 180} narrow={compact} />
-
-      {/* The advice note sits directly under the charts, not at the end of the page. */}
+      {/* The advice note sits directly under the chart area, not at the end of the page. */}
       {note}
 
       <div className="stack-group">
