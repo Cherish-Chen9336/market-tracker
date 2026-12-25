@@ -1,9 +1,13 @@
-/* Named style values. Everything below uses these names; change a look here, once. Light theme (dark comes later). */
+/* Named style values. Everything below uses these names; change a look here, once. Light theme here; the dark set follows the device (see the prefers-color-scheme block right after this one). Map tile colours are not theme values: they are the same in both. */
 :root {
   /* colours: ink, one grey for secondary text, a hairline, a soft fill, one accent (indigo) */
   --gain: #147a37; --loss: #c8232f;
   --bg: #ffffff; --surface: #ffffff; --soft: #f3f4f8; --ink: #14181f; --muted: #5b6472; --line: #e4e7ec; --line-strong: #7b8493;
   --accent: #4f46e5; --accent-ink: #ffffff; --map-ground: var(--bg); --danger: #b00020;
+  /* tints, shadows and the problem box: named so the dark set can swap them */
+  --on-ink: #ffffff; --hover: rgba(20, 24, 31, 0.04); --hover-weak: rgba(20, 24, 31, 0.03); --bar: rgba(20, 24, 31, 0.08);
+  --shadow-thumb: rgba(20, 24, 31, 0.12); --shadow-panel: rgba(20, 24, 31, 0.16); --backdrop: rgba(20, 24, 31, 0.22);
+  --problem-bg: #fdecee; --problem-line: #b00020; --problem-ink: #7a0014;
   /* spacing, radius and sizes */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --pad: 16px; --gap: 12px; --radius: 12px; --pill: 999px; --control: 40px; --page-max: 1600px;
@@ -14,6 +18,20 @@
   /* motion: short, and only where it shows cause and effect */
   --move: 180ms; --fade: 150ms;
   color-scheme: light; font-family: var(--font); font-variant-numeric: tabular-nums;
+}
+/* Dark set: used only when the device asks for dark. Same names, new values; nothing on the page stores a choice. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --gain: #4cc77a; --loss: #ff7a82;
+    --bg: #0f131a; --surface: #171c25; --soft: #1a202a; --ink: #e8ebf0; --muted: #9ba4b3; --line: #2a313d; --line-strong: #707b8c;
+    --accent: #9aa1ff; --accent-ink: #0f131a; --danger: #d0243f;
+    --on-ink: #0f131a; --hover: rgba(255, 255, 255, 0.06); --hover-weak: rgba(255, 255, 255, 0.05); --bar: rgba(255, 255, 255, 0.14);
+    --shadow-thumb: rgba(0, 0, 0, 0.5); --shadow-panel: rgba(0, 0, 0, 0.6); --backdrop: rgba(0, 0, 0, 0.6);
+    --problem-bg: #3a1219; --problem-line: #ff7a82; --problem-ink: #ffb4ba;
+    color-scheme: dark;
+  }
+  /* The chart library draws the dot in each legend key with a white fill of its own; on the dark page it takes the page colour. */
+  .chart svg [fill='#fff'] { fill: var(--bg); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs); line-height: 1.45; -webkit-text-size-adjust: 100%; }
@@ -67,7 +85,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .disclosure > summary::-webkit-details-marker { display: none; }
 .disclosure > summary::after { content: ''; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -3px 2px 0 0; }
 .disclosure[open] > summary::after { transform: rotate(-135deg); margin: 3px 2px 0 0; }
-.disclosure > summary:hover { background: rgba(20, 24, 31, 0.04); }
+.disclosure > summary:hover { background: var(--hover); }
 .stack .disclosure > summary:focus-visible { outline-offset: -3px; box-shadow: none; }
 .disclosure-body { padding: 0 var(--s4) var(--s4); }
 /* The period track: a soft track with a raised outlined "thumb" on the chosen button (shape and weight, not only colour). */
@@ -76,8 +94,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .segmented button:hover { background: none; color: var(--ink); }
 .segmented button[aria-pressed='true'] { color: var(--ink); font-weight: 650; }
 /* Before the thumb is measured (or without layout), the chosen button draws its own raised pill. */
-.segmented:not([data-thumb]) button[aria-pressed='true'] { background: var(--surface); border-color: var(--accent); box-shadow: 0 1px 2px rgba(20, 24, 31, 0.12); }
-.seg-thumb { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--pill); background: var(--surface); border: 1.5px solid var(--accent); box-shadow: 0 1px 2px rgba(20, 24, 31, 0.12); pointer-events: none; }
+.segmented:not([data-thumb]) button[aria-pressed='true'] { background: var(--surface); border-color: var(--accent); box-shadow: 0 1px 2px var(--shadow-thumb); }
+.seg-thumb { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--pill); background: var(--surface); border: 1.5px solid var(--accent); box-shadow: 0 1px 2px var(--shadow-thumb); pointer-events: none; }
 .segmented[data-animate] .seg-thumb { transition: transform var(--move) ease, width var(--move) ease, height var(--move) ease; }
 .segmented button:focus-visible { box-shadow: 0 0 0 4px var(--bg); }
 .card { background: none; padding: var(--s3) var(--s4); }
@@ -106,15 +124,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 /* "Search or browse": a button shaped like a field; it opens the panel below, only when asked. */
 .search-trigger { display: inline-flex; align-items: center; gap: var(--s2); width: 240px; max-width: 100%; min-height: var(--control); padding: 0 var(--s4); font: inherit; color: var(--muted); text-align: left; justify-content: flex-start; }
 .search-icon { flex: none; }
-.browse-layer { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding: 10vh var(--pad) 0; background: rgba(20, 24, 31, 0.22); overscroll-behavior: contain; }
-.browse-panel { position: relative; display: flex; flex-direction: column; width: min(560px, 100%); max-height: min(76vh, 620px); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(20, 24, 31, 0.16); overscroll-behavior: contain; }
+.browse-layer { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding: 10vh var(--pad) 0; background: var(--backdrop); overscroll-behavior: contain; }
+.browse-panel { position: relative; display: flex; flex-direction: column; width: min(560px, 100%); max-height: min(76vh, 620px); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px var(--shadow-panel); overscroll-behavior: contain; }
 .browse-top { display: flex; gap: var(--s2); align-items: center; }
 .browse-top input { flex: 1 1 auto; min-width: 0; min-height: var(--control); padding: 0 var(--s4); font: inherit; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); }
 .browse-close { flex: none; width: var(--control); padding: 0; font-size: var(--fs-lg); line-height: 1; }
 .browse-sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s3) 0; }
 .browse-sort-label { color: var(--muted); font-size: var(--fs-xs); }
 .browse-sort button { min-height: 36px; padding: 0 var(--s3); font-size: var(--fs); }
-.browse-sort button[aria-pressed='true'] { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 650; }
+.browse-sort button[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); font-weight: 650; }
 .browse-members { margin: 0 0 var(--s2); color: var(--muted); }
 .browse-list { list-style: none; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
 .browse-list li { border-top: 1px solid var(--line); }
@@ -137,7 +155,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .gl-list li { border-top: 1px solid var(--line); }
 .gl-none { padding: var(--s2) 0; color: var(--muted); }
 .gl-row { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) auto; align-items: baseline; gap: var(--s2); width: 100%; min-height: 36px; padding: 4px var(--s1); border: 0; border-radius: var(--s2); background: none; text-align: left; font-variant-numeric: tabular-nums; }
-.gl-row:hover { background: rgba(20, 24, 31, 0.03); }
+.gl-row:hover { background: var(--hover-weak); }
 .gl-ticker { font-weight: 650; }
 .gl-name { color: var(--muted); overflow-wrap: anywhere; }
 .gl-change { font-weight: 600; text-align: right; }
@@ -178,7 +196,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .details-table tr.is-current td { font-weight: 700; }
 /* A small bar beside each figure (a picture of the same number: the sign and the number are always written). */
 .details-table td::before, .details-table td::after { content: ''; position: absolute; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; }
-.details-table td::after { left: 0; width: 62%; background: rgba(20, 24, 31, 0.08); z-index: 0; }
+.details-table td::after { left: 0; width: 62%; background: var(--bar); z-index: 0; }
 .details-table td::before { z-index: 1; background: currentColor; width: calc(31% * var(--size, 0)); left: 31%; }
 .details-table td.loss::before { left: calc(31% - 31% * var(--size, 0)); }
 .details-table td.no-data::before { display: none; }
@@ -263,7 +281,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   .cards { gap: 0; }
   .cards .card + .card { border-top: 1px solid var(--line); padding-top: var(--s3); margin-top: var(--s3); }
 }
-.problem { background: #fdecee; border: 1px solid #b00020; color: #7a0014; padding: 10px var(--s4); border-radius: var(--radius); font-weight: 600; }
+.problem { background: var(--problem-bg); border: 1px solid var(--problem-line); color: var(--problem-ink); padding: 10px var(--s4); border-radius: var(--radius); font-weight: 600; }
 .chart { width: 100%; max-width: 100%; }
 /* A very wide table (the largest allowed amount) scrolls inside its own box instead of widening the page. */
 .scroll-x { max-width: 100%; overflow-x: auto; }

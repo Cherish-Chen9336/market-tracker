@@ -1,7 +1,8 @@
+import { PALETTES, useScheme } from '../ui/theme.ts'
 import { useMemo } from 'react'
 import { EChart } from '../charts/EChart.tsx'
 import { formatPct, formatPctSigned, formatRmb } from '../format.ts'
-import { LINE_COLOURS, LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
+import { LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
 import { STRATEGIES, otherPlans, windowCaption, windowCountSentence, windowsView, type SimOutput, type WindowsView } from './model.ts'
 import { windowsLabel, windowsOption } from './windowsChartOption.ts'
 
@@ -70,7 +71,8 @@ export function OtherStartDates({ output }: { output: SimOutput }) {
 }
 
 function WindowsBody({ view, output }: { view: WindowsView; output: SimOutput }) {
-  const option = useMemo(() => windowsOption(view), [view])
+  const scheme = useScheme()
+  const option = useMemo(() => windowsOption(view, scheme), [view, scheme])
   const s = view.summary
   const spreadRows = [
     { key: 'lumpSum' as const, below: null },
@@ -123,7 +125,7 @@ function WindowsBody({ view, output }: { view: WindowsView; output: SimOutput })
           <span key={st.key}>
             {i > 0 ? ', ' : ''}
             <svg className="swatch" width="28" height="8" viewBox="0 0 28 8" aria-hidden="true" focusable="false">
-              <line x1="1" y1="4" x2="27" y2="4" stroke={LINE_COLOURS[i]} strokeWidth="2" strokeDasharray={LINE_DASHES[i]} />
+              <line x1="1" y1="4" x2="27" y2="4" stroke={PALETTES[scheme].lines[i]} strokeWidth="2" strokeDasharray={LINE_DASHES[i]} />
             </svg>{' '}
             {st.name.toLowerCase()} ({LINE_PATTERN_NAMES[i]})
           </span>

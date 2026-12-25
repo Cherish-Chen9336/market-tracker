@@ -7,12 +7,13 @@ import { Money } from '../ui/Money.tsx'
 import { Disclosure, LazyDisclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
+import { PALETTES, useScheme } from '../ui/theme.ts'
 import { Segmented } from '../ui/Segmented.tsx'
 import { OtherPlansTable, OtherStartDates } from './OtherStarts.tsx'
 import { SimulatorChart } from './SimulatorChart.tsx'
 import { CashChart, FallsChart } from './TierCharts.tsx'
 import { tierKey } from './tierChartOption.ts'
-import { LINE_COLOURS, LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
+import { LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
 import {
   DEFAULTS,
   INDEX_MODES,
@@ -345,9 +346,10 @@ function TierEditor({ rows, onChange }: { rows: TierRow[]; onChange: (rows: Tier
 
 /** A short line sample of the pattern each strategy's line has in the chart, so the cards and the lines can be matched without colour. */
 function Swatch({ index }: { index: number }) {
+  const scheme = useScheme()
   return (
     <svg className="swatch" width="28" height="8" viewBox="0 0 28 8" aria-hidden="true" focusable="false">
-      <line x1="1" y1="4" x2="27" y2="4" stroke={LINE_COLOURS[index]} strokeWidth="2" strokeDasharray={LINE_DASHES[index]} />
+      <line x1="1" y1="4" x2="27" y2="4" stroke={PALETTES[scheme].lines[index]} strokeWidth="2" strokeDasharray={LINE_DASHES[index]} />
     </svg>
   )
 }

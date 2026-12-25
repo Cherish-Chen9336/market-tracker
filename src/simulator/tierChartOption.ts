@@ -1,13 +1,9 @@
 import { formatAxis, formatRmb } from '../format.ts'
-import { LINE_COLOURS } from './chartOption.ts'
+import { PALETTES, axisLook, tooltipLook, type Scheme } from '../ui/theme.ts'
 import { OUTCOME_TEXT, pctText, type SimOutput } from './model.ts'
 
-/** The dips line's own colour, used for the signal markers and the cash line. Red and green stay reserved for loss and gain. */
-export const DIP_COLOUR = LINE_COLOURS[2]
-const FALL_LINE = '#5b6472'
-const TIER_LINE = '#8a93a0'
-const GRID_LINE = '#eceef2'
-const TEXT = '#5b6472'
+/** The dips line's own colour (the light look's; `PALETTES[scheme].lines[2]` for the look in use), used for the signal markers and the cash line. Red and green stay reserved for loss and gain. */
+export const DIP_COLOUR = PALETTES.light.lines[2]
 
 /** Space kept at the right of both dip charts: the falls chart writes each tier's label there. */
 const RIGHT = { wide: 96, narrow: 84 }
@@ -73,7 +69,9 @@ export function visibleLabels(output: SimOutput, height = FALLS_HEIGHT): boolean
 }
 
 /** "Falls from the high, and the tiers": the fall line, one dashed line per tier, one marker per signal day. 0% is at the top. */
-export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HEIGHT) {
+export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HEIGHT, scheme: Scheme = 'light') {
+  const p = PALETTES[scheme]
+  const dip = p.lines[2]
   const { falls, tiers } = output.dips
   const first = falls[0].date
   const last = falls[falls.length - 1].date
@@ -84,8 +82,8 @@ export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HE
       name: 'Fall from the high',
       type: 'line' as const,
       showSymbol: false,
-      lineStyle: { width: 1.5, color: FALL_LINE },
-      itemStyle: { color: FALL_LINE },
+      lineStyle: { width: 1.5, color: p.fall },
+      itemStyle: { color: p.fall },
       data: falls.map((f) => [f.date, f.fall * 100]),
     },
     ...tiers.map((t, i) => ({
@@ -93,9 +91,9 @@ export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HE
       type: 'line' as const,
       showSymbol: false,
       silent: true,
-      lineStyle: { width: 1, color: TIER_LINE, type: 'dashed' as const },
-      itemStyle: { color: TIER_LINE },
-      endLabel: { show: shown[i], formatter: t.label, color: TEXT, fontSize: 11, distance: 4 },
+      lineStyle: { width: 1, color: p.tier, type: 'dashed' as const },
+      itemStyle: { color: p.tier },
+      endLabel: { show: shown[i], formatter: t.label, color: p.text, fontSize: 11, distance: 4 },
       // A tier whose label would sit on top of the one above it (5% and 5.01%) gets no label on the chart (see `visibleLabels`).
       // Nothing is lost: every tier is also written out in the keyed line under the chart (`tierKey`).
       labelLayout: { hideOverlap: true },
@@ -110,61 +108,66 @@ export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HE
       symbol: 'circle',
       symbolSize: 9,
       z: 5,
-      tooltip: { trigger: 'item' as const, formatter: (p: { data?: { tooltip?: string } }) => p.data?.tooltip ?? '' },
+      tooltip: { ...tooltipLook(p), trigger: 'item' as const, formatter: (p: { data?: { tooltip?: string } }) => p.data?.tooltip ?? '' },
       data: days.map((d) => ({
         value: [d.date, d.fall * 100],
         bought: d.bought,
         tooltip: `${d.date}: ${percent(d.fall)} below its high so far. ${d.lines.join('. ')}.`,
-        itemStyle: d.bought ? { color: DIP_COLOUR, borderColor: '#fff', borderWidth: 1 } : { color: '#fff', borderColor: DIP_COLOUR, borderWidth: 2 },
+        itemStyle: d.bought ? { color: dip, borderColor: p.marker, borderWidth: 1 } : { color: p.marker, borderColor: dip, borderWidth: 2 },
       })),
     },
   ]
   return {
     animation: false,
-    textStyle: { fontSize: 12, color: TEXT },
+    textStyle: { fontSize: 12, color: p.text },
     grid: { left: 48, right: narrow ? RIGHT.narrow : RIGHT.wide, top: 12, bottom: 28 },
     tooltip: {
+      ...tooltipLook(p),
       trigger: 'axis' as const,
-      axisPointer: { type: 'line' as const },
+      axisPointer: { type: 'line' as const, lineStyle: { color: p.text } },
       // Only the fall line speaks here; the dashed tier lines are explained by their labels and the signal markers have their own details.
       formatter: (params: { seriesName?: string; value?: [string, number] }[] | { seriesName?: string; value?: [string, number] }) => {
         const p = (Array.isArray(params) ? params : [params]).find((x) => x.seriesName === 'Fall from the high')
         return p?.value ? `${p.value[0]}: ${p.value[1].toFixed(1)}% below its high so far` : ''
       },
     },
-    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
+    xAxis: { type: 'time' as const, ...axisLook(p), splitLine: { show: false } },
     yAxis: {
       type: 'value' as const,
       inverse: true,
       min: 0,
       max: fallsAxisMax(output),
       // No axis name: on this upside-down axis it would sit on the dates. The title and the note above say what the axis is.
-      axisLabel: { formatter: (v: number) => `${v}%` },
-      splitLine: { lineStyle: { color: GRID_LINE, width: 1 } },
+      ...axisLook(p),
+      axisLabel: { formatter: (v: number) => `${v}%`, color: p.text },
+      splitLine: { lineStyle: { color: p.gridLine, width: 1 } },
     },
     series,
   }
 }
 
 /** "Cash waiting": the buying-dips account's cash in RMB over time. It only changes on purchase days, so it is drawn as steps. */
-export function cashOption(output: SimOutput, narrow = false) {
+export function cashOption(output: SimOutput, narrow = false, scheme: Scheme = 'light') {
+  const p = PALETTES[scheme]
   const ledger = output.sim.buyDips.ledger
   return {
     animation: false,
-    textStyle: { fontSize: 12, color: TEXT },
+    textStyle: { fontSize: 12, color: p.text },
     grid: { left: 64, right: narrow ? RIGHT.narrow : RIGHT.wide, top: 12, bottom: 28 },
     tooltip: {
+      ...tooltipLook(p),
       trigger: 'axis' as const,
       valueFormatter: (v: unknown) => (typeof v === 'number' ? formatRmb(v) : String(v)),
     },
-    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
+    xAxis: { type: 'time' as const, ...axisLook(p), splitLine: { show: false } },
     yAxis: {
       type: 'value' as const,
       min: 0,
       name: 'RMB',
-      nameTextStyle: { align: 'left' as const },
-      axisLabel: { formatter: (v: number) => formatAxis(v) },
-      splitLine: { lineStyle: { color: GRID_LINE, width: 1 } },
+      ...axisLook(p),
+      nameTextStyle: { align: 'left' as const, color: p.text },
+      axisLabel: { formatter: (v: number) => formatAxis(v), color: p.text },
+      splitLine: { lineStyle: { color: p.gridLine, width: 1 } },
     },
     series: [
       {
@@ -172,8 +175,8 @@ export function cashOption(output: SimOutput, narrow = false) {
         type: 'line' as const,
         step: 'end' as const,
         showSymbol: false,
-        lineStyle: { width: 2, color: DIP_COLOUR },
-        itemStyle: { color: DIP_COLOUR },
+        lineStyle: { width: 2, color: p.lines[2] },
+        itemStyle: { color: p.lines[2] },
         data: ledger.map((r) => [r.date, r.cashRmb]),
       },
     ],

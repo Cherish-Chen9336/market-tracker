@@ -6,6 +6,7 @@ import { Money } from '../ui/Money.tsx'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
+import { useScheme } from '../ui/theme.ts'
 import { COMPOUND_DEFAULTS, compoundOption, runCompound, yearRows, type CompoundInputs } from './model.ts'
 
 export const COMPOUND_LIMITS = [
@@ -25,7 +26,8 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
   const [input, setInput] = useState<CompoundInputs>(COMPOUND_DEFAULTS)
   const set = (key: keyof CompoundInputs, value: string) => setInput((cur) => ({ ...cur, [key]: value }))
   const result = useMemo(() => runCompound(input), [input])
-  const option = useMemo(() => (result.ok ? compoundOption(result.output) : null), [result])
+  const scheme = useScheme()
+  const option = useMemo(() => (result.ok ? compoundOption(result.output, scheme) : null), [result, scheme])
   const compact = useCompact()
   const yearly = result.ok ? yearRows(result.output) : []
 

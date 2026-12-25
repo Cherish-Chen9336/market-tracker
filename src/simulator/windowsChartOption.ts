@@ -1,39 +1,41 @@
 import { formatAxis, formatRmb } from '../format.ts'
-import { LINE_COLOURS, LINE_PATTERN_NAMES } from './chartOption.ts'
+import { PALETTES, axisLook, tooltipLook, type Scheme } from '../ui/theme.ts'
+import { LINE_PATTERN_NAMES } from './chartOption.ts'
 import { STRATEGIES, type WindowsView } from './model.ts'
 
-const GRID_LINE = '#eceef2'
-const TEXT = '#5b6472'
-
 /** "Other start dates": each strategy's final value against the window's start date. Same colours and line patterns as the main chart. */
-export function windowsOption(view: WindowsView) {
+export function windowsOption(view: WindowsView, scheme: Scheme = 'light') {
+  const p = PALETTES[scheme]
+  const colours = p.lines
   return {
     animation: false,
-    color: [...LINE_COLOURS],
-    textStyle: { fontSize: 12, color: TEXT },
+    color: [...colours],
+    textStyle: { fontSize: 12, color: p.text },
     // The legend wraps to two rows on a phone: the room under it keeps it clear of the RMB axis label.
     grid: { left: 64, right: 16, top: 88, bottom: 28 },
-    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: TEXT }, data: STRATEGIES.map((s) => s.name) },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text }, data: STRATEGIES.map((s) => s.name) },
     tooltip: {
+      ...tooltipLook(p),
       trigger: 'axis' as const,
       valueFormatter: (v: unknown) => (typeof v === 'number' ? formatRmb(v) : String(v)),
     },
-    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
+    xAxis: { type: 'time' as const, ...axisLook(p), splitLine: { show: false } },
     yAxis: {
       type: 'value' as const,
       scale: true,
       name: 'RMB',
-      nameTextStyle: { align: 'left' as const },
-      axisLabel: { formatter: (v: number) => formatAxis(v) },
-      splitLine: { lineStyle: { color: GRID_LINE, width: 1 } },
+      ...axisLook(p),
+      nameTextStyle: { align: 'left' as const, color: p.text },
+      axisLabel: { formatter: (v: number) => formatAxis(v), color: p.text },
+      splitLine: { lineStyle: { color: p.gridLine, width: 1 } },
     },
     series: STRATEGIES.map((s, i) => ({
       name: s.name,
       type: 'line' as const,
       showSymbol: view.rows.length === 1,
       symbolSize: 9,
-      lineStyle: { width: 2, color: LINE_COLOURS[i], type: LINE_PATTERN_NAMES[i] },
-      itemStyle: { color: LINE_COLOURS[i] },
+      lineStyle: { width: 2, color: colours[i], type: LINE_PATTERN_NAMES[i] },
+      itemStyle: { color: colours[i] },
       data: view.rows.map((r) => [r.span.startDate, r[s.key].finalValue]),
     })),
   }

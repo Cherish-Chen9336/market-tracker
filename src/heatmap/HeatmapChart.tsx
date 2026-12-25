@@ -2,6 +2,7 @@ import { TreemapChart } from 'echarts/charts'
 import { init, use, type ECharts } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
 import { useEffect, useRef, useState } from 'react'
+import { useScheme } from '../ui/theme.ts'
 import { SECTOR_HEADER, treemapOption } from './chartOption.ts'
 import { measureLayout, type Header, type Label, type LayoutNode } from './measure.ts'
 import type { LeafInfo, TreeSector } from './model.ts'
@@ -36,6 +37,7 @@ export function HeatmapChart({ tree, height, resetKey, onHover, onSelect, onSect
   handlers.current = { onHover, onSelect, onSector }
   const treeRef = useRef(tree)
   treeRef.current = tree
+  const scheme = useScheme()
   const [overlay, setOverlay] = useState<{ labels: Label[]; headers: Header[] }>({ labels: [], headers: [] })
 
   useEffect(() => {
@@ -66,8 +68,8 @@ export function HeatmapChart({ tree, height, resetKey, onHover, onSelect, onSect
   }, [height, resetKey])
 
   useEffect(() => {
-    chartRef.current?.setOption(treemapOption(tree), true)
-  }, [tree, height, resetKey])
+    chartRef.current?.setOption(treemapOption(tree, scheme), true)
+  }, [tree, height, resetKey, scheme])
 
   return (
     <div className="treemap-wrap" style={{ height }}>

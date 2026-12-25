@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { EChart } from '../charts/EChart.tsx'
 import { MAX_MARKERS, simulatorOption } from './chartOption.ts'
+import { useScheme } from '../ui/theme.ts'
 import { STRATEGIES, type SimOutput } from './model.ts'
 
 /** The chart's description for screen readers. Markers exist only for a strategy with at least one purchase and MAX_MARKERS or fewer purchase dates, so the text says which lines have them. */
@@ -16,6 +17,7 @@ export function simChartLabel(output: SimOutput): string {
 }
 
 export function SimulatorChart({ output, height, narrow = false }: { output: SimOutput; height: number; narrow?: boolean }) {
-  const option = useMemo(() => simulatorOption(output, narrow), [output, narrow])
+  const scheme = useScheme()
+  const option = useMemo(() => simulatorOption(output, narrow, scheme), [output, narrow, scheme])
   return <EChart option={option} height={height} testId="sim-chart" label={simChartLabel(output)} />
 }

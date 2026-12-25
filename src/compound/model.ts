@@ -1,6 +1,7 @@
 import { CalcError, compoundInterest, type CompoundResult, type CompoundRow } from '../calc/index.ts'
 import { formatAxis } from '../format.ts'
 import { readMoney, readNumber } from '../simulator/model.ts'
+import { PALETTES, axisLook, tooltipLook, type Scheme } from '../ui/theme.ts'
 
 export interface CompoundInputs {
   start: string
@@ -62,7 +63,8 @@ export function yearRows(output: CompoundOutput): { label: string; row: Compound
  * Growth chart data, straight from the engine: money paid in, the balance (an ordinary line, not stacked) and the signed interest.
  * With a negative rate the interest is below zero and is called a loss.
  */
-export function compoundOption(output: CompoundOutput) {
+export function compoundOption(output: CompoundOutput, scheme: Scheme = 'light') {
+  const p = PALETTES[scheme]
   const rows = output.result.rows
   const loss = rows.some((r) => r.interest < 0)
   const line = (name: string, colour: string, pattern: 'solid' | 'dashed' | 'dotted', pick: (r: CompoundRow) => number, width = 2) => ({
@@ -74,18 +76,18 @@ export function compoundOption(output: CompoundOutput) {
     data: rows.map((r) => [r.month / 12, pick(r)]),
   })
   const series = [
-    line('Money paid in', '#b45309', 'dashed', (r) => r.paidIn),
-    line('Balance', '#4f46e5', 'solid', (r) => r.balance, 3),
-    line(loss ? 'Interest (loss)' : 'Interest earned', '#0f766e', 'dotted', (r) => r.interest),
+    line('Money paid in', p.lines[1], 'dashed', (r) => r.paidIn),
+    line('Balance', p.lines[0], 'solid', (r) => r.balance, 3),
+    line(loss ? 'Interest (loss)' : 'Interest earned', p.lines[2], 'dotted', (r) => r.interest),
   ]
   return {
     animation: false,
-    textStyle: { fontSize: 12, color: '#5b6472' },
+    textStyle: { fontSize: 12, color: p.text },
     grid: { left: 64, right: 16, top: 64, bottom: 40 },
-    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: '#5b6472' } },
-    tooltip: { trigger: 'axis' as const },
-    xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
-    yAxis: { type: 'value' as const, name: 'RMB', nameTextStyle: { align: 'left' as const }, axisLabel: { formatter: (v: number) => formatAxis(v) }, splitLine: { lineStyle: { color: '#eceef2', width: 1 } } },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: p.text } },
+    tooltip: { ...tooltipLook(p), trigger: 'axis' as const },
+    xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years, ...axisLook(p), splitLine: { show: false } },
+    yAxis: { type: 'value' as const, name: 'RMB', ...axisLook(p), nameTextStyle: { align: 'left' as const, color: p.text }, axisLabel: { formatter: (v: number) => formatAxis(v), color: p.text }, splitLine: { lineStyle: { color: p.gridLine, width: 1 } } },
     series,
   }
 }
