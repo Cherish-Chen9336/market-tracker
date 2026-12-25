@@ -2,8 +2,8 @@ import { formatAxis, formatRmb } from '../format.ts'
 import { LINE_COLOURS, LINE_PATTERN_NAMES } from './chartOption.ts'
 import { STRATEGIES, type WindowsView } from './model.ts'
 
-const GRID_LINE = '#e6e8ec'
-const TEXT = '#4a5260'
+const GRID_LINE = '#eceef2'
+const TEXT = '#5b6472'
 
 /** "Other start dates": each strategy's final value against the window's start date. Same colours and line patterns as the main chart. */
 export function windowsOption(view: WindowsView) {
@@ -18,7 +18,7 @@ export function windowsOption(view: WindowsView) {
       trigger: 'axis' as const,
       valueFormatter: (v: unknown) => (typeof v === 'number' ? formatRmb(v) : String(v)),
     },
-    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
+    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
     yAxis: {
       type: 'value' as const,
       scale: true,

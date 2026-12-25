@@ -6,8 +6,8 @@ import { OUTCOME_TEXT, pctText, type SimOutput } from './model.ts'
 export const DIP_COLOUR = LINE_COLOURS[2]
 const FALL_LINE = '#5b6472'
 const TIER_LINE = '#8a93a0'
-const GRID_LINE = '#e6e8ec'
-const TEXT = '#4a5260'
+const GRID_LINE = '#eceef2'
+const TEXT = '#5b6472'
 
 /** Space kept at the right of both dip charts: the falls chart writes each tier's label there. */
 const RIGHT = { wide: 96, narrow: 84 }
@@ -132,7 +132,7 @@ export function fallsOption(output: SimOutput, narrow = false, height = FALLS_HE
         return p?.value ? `${p.value[0]}: ${p.value[1].toFixed(1)}% below its high so far` : ''
       },
     },
-    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
+    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
     yAxis: {
       type: 'value' as const,
       inverse: true,
@@ -157,7 +157,7 @@ export function cashOption(output: SimOutput, narrow = false) {
       trigger: 'axis' as const,
       valueFormatter: (v: unknown) => (typeof v === 'number' ? formatRmb(v) : String(v)),
     },
-    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
+    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
     yAxis: {
       type: 'value' as const,
       min: 0,

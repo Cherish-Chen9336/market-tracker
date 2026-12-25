@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { EChart } from '../charts/EChart.tsx'
 import { formatRmb, formatRmbSigned } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
+import { Money } from '../ui/Money.tsx'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
@@ -47,11 +48,10 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
   )
 
   return (
-    <section className="compound screen-grid" aria-label="Compound interest">
+    <section className="compound screen-stack" aria-label="Compound interest">
       <SettingsPanel brief={`${input.start.trim()} RMB start · ${input.monthly.trim()} a month · ${input.ratePercent.trim()}% · ${input.years.trim()} years`}>
         <form className="inputs" onSubmit={(e) => e.preventDefault()} aria-label="Compound interest settings">
-          <fieldset>
-            <legend>Settings</legend>
+          <div className="field-row">
             <label>
               Start amount (RMB)
               <input type="text" inputMode="decimal" value={input.start} onChange={(e) => set('start', e.target.value)} />
@@ -68,27 +68,28 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
               Years
               <input type="text" inputMode="decimal" value={input.years} onChange={(e) => set('years', e.target.value)} />
             </label>
-          </fieldset>
+          </div>
         </form>
       </SettingsPanel>
 
-      <div className="results-col">
-        {result.ok && option ? (
+      {result.ok && option ? (
           <div data-testid="compound-results">
             <h3 className="result-title" data-testid="compound-heading">
               After {result.output.years} year{result.output.years === 1 ? '' : 's'} at {+(result.output.yearlyRate * 100).toFixed(6)}% a year
             </h3>
             <div className="cards" data-testid="compound-cards">
-              <Card label="Final balance" value={<span data-testid="compound-final">{formatRmb(result.output.result.finalBalance)}</span>} />
-              <Card label="Money paid in" value={<span data-testid="compound-paid">{formatRmb(result.output.result.paidIn)}</span>} />
+              <Card label="Final balance" value={<span data-testid="compound-final"><Money text={formatRmb(result.output.result.finalBalance)} /></span>} />
+              <Card label="Money paid in" value={<span data-testid="compound-paid"><Money text={formatRmb(result.output.result.paidIn)} /></span>} />
               <Card
                 label="Interest earned (negative = lost)"
-                value={<span data-testid="compound-interest">{formatRmbSigned(result.output.result.interest)}</span>}
+                value={<span data-testid="compound-interest"><Money text={formatRmbSigned(result.output.result.interest)} /></span>}
               />
             </div>
             {limitsLine}
             <h3 className="chart-title">Money paid in, balance and interest over the years</h3>
             <EChart option={option} height={compact ? 300 : 360} testId="compound-chart" label={COMPOUND_CHART_LABEL} />
+            {/* The screen's own note sits directly under its chart. */}
+            {noteSlot}
             <div className="stack">
               <Disclosure summary="Year by year">
                 <div className="scroll">
@@ -124,12 +125,11 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
                 {result.message}
               </p>
               {limitsLine}
+              {noteSlot}
               <div className="stack">{howToRead}</div>
             </>
           )
         )}
-        {noteSlot}
-      </div>
     </section>
   )
 }

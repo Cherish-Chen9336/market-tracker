@@ -3,6 +3,7 @@ import type { Snapshot } from '../../scripts/types.ts'
 import type { AfterNewHigh, HighKind } from '../calc/index.ts'
 import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, formatUsd } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
+import { Money } from '../ui/Money.tsx'
 import { Disclosure, LazyDisclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
@@ -59,6 +60,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   const last = snapshot.index[snapshot.index.length - 1]?.date
   const result = useMemo(() => runSimulation(snapshot, input), [snapshot, input])
   const compact = useCompact()
+  const [editing, setEditing] = useState(false)
   const plan = input.dipPlan ?? 'simple'
   const line = planLine(input)
 
@@ -72,11 +74,11 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   }
 
   return (
-    <section className="simulator screen-grid" aria-label="Strategy simulator">
+    <section className="simulator screen-stack" aria-label="Strategy simulator">
+      {result.ok ? <ResultHead output={result.output} /> : null}
       <SettingsPanel brief={`${input.amount.trim()} RMB · from ${input.start || 'no date'}`}>
         <form className="inputs" onSubmit={(e) => e.preventDefault()} aria-label="Simulator settings">
-          <fieldset>
-            <legend>Settings</legend>
+          <div className="field-row">
             <label>
               Amount (RMB)
               <input type="text" inputMode="decimal" value={input.amount} onChange={(e) => set('amount', e.target.value)} />
@@ -95,9 +97,6 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
                 ))}
               </select>
             </label>
-          </fieldset>
-          <fieldset>
-            <legend>Dollar-cost averaging</legend>
             <label>
               Spread the purchases over
               <select value={input.dcaWindow} onChange={(e) => set('dcaWindow', e.target.value as DcaWindow)}>
@@ -106,78 +105,93 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
                 <option value="36">36 months</option>
               </select>
             </label>
-          </fieldset>
-          <fieldset className="dips">
-            <legend>Buying dips</legend>
-            <Segmented<DipPlan>
-              label="Dip plan"
-              options={[
-                { value: 'tiers', label: 'Tiers' },
-                { value: 'simple', label: 'Simple' },
-              ]}
-              value={plan}
-              onChange={(v) => set('dipPlan', v)}
-            />
-            {plan === 'simple' ? (
-              <>
-                <label>
-                  Dip size (%)
-                  <input type="text" inputMode="decimal" value={input.dipPercent} onChange={(e) => set('dipPercent', e.target.value)} />
-                </label>
-                <label>
-                  Number of parts
-                  <input type="text" inputMode="numeric" value={input.parts} onChange={(e) => set('parts', e.target.value)} />
-                </label>
-              </>
-            ) : (
-              <>
-                <TierEditor rows={input.tiers ?? []} onChange={(rows) => set('tiers', rows)} />
-                <label>
-                  Bought on the start day (%)
-                  <input type="text" inputMode="numeric" value={input.startPercent ?? ''} onChange={(e) => set('startPercent', e.target.value)} />
-                </label>
-                <label>
-                  After a new high
-                  <select value={input.afterNewHigh ?? 'again'} onChange={(e) => set('afterNewHigh', e.target.value as AfterNewHigh)}>
-                    <option value="again">Buy again</option>
-                    <option value="once">Buy once</option>
-                  </select>
-                </label>
-                <label>
-                  Highest close so far
-                  <select value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
-                    <option value="start">Since the start</option>
-                    <option value="rolling">252 trading days</option>
-                  </select>
-                </label>
-              </>
+          </div>
+          <div className="dip-field" role="group" aria-label="Buying dips">
+            <div className="dip-head">
+              <span className="dip-label">Buying dips</span>
+              <span className="dip-text">
+                {line ? (
+                  <span data-testid="plan-line">{line}</span>
+                ) : (
+                  <span className="dip-check">The dip settings need a look: press Edit.</span>
+                )}
+              </span>
+              <button type="button" className="edit-link" aria-expanded={editing} aria-controls="dip-editor" onClick={() => setEditing(!editing)}>
+                {editing ? 'Done' : 'Edit'}
+                <span className="sr-only"> the buying dips plan</span>
+              </button>
+            </div>
+            {editing && (
+              <div className="dip-editor" id="dip-editor">
+                <Segmented<DipPlan>
+                  label="Dip plan"
+                  options={[
+                    { value: 'tiers', label: 'Tiers' },
+                    { value: 'simple', label: 'Simple' },
+                  ]}
+                  value={plan}
+                  onChange={(v) => set('dipPlan', v)}
+                />
+                {plan === 'simple' ? (
+                  <div className="field-row">
+                    <label>
+                      Dip size (%)
+                      <input type="text" inputMode="decimal" value={input.dipPercent} onChange={(e) => set('dipPercent', e.target.value)} />
+                    </label>
+                    <label>
+                      Number of parts
+                      <input type="text" inputMode="numeric" value={input.parts} onChange={(e) => set('parts', e.target.value)} />
+                    </label>
+                  </div>
+                ) : (
+                  <>
+                    <TierEditor rows={input.tiers ?? []} onChange={(rows) => set('tiers', rows)} />
+                    <div className="field-row">
+                      <label>
+                        Bought on the start day (%)
+                        <input type="text" inputMode="numeric" value={input.startPercent ?? ''} onChange={(e) => set('startPercent', e.target.value)} />
+                      </label>
+                      <label>
+                        After a new high
+                        <select value={input.afterNewHigh ?? 'again'} onChange={(e) => set('afterNewHigh', e.target.value as AfterNewHigh)}>
+                          <option value="again">Buy again</option>
+                          <option value="once">Buy once</option>
+                        </select>
+                      </label>
+                      <label>
+                        Highest close so far
+                        <select value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
+                          <option value="start">Since the start</option>
+                          <option value="rolling">252 trading days</option>
+                        </select>
+                      </label>
+                    </div>
+                  </>
+                )}
+              </div>
             )}
-            {line && (
-              <p className="plan-line" data-testid="plan-line">
-                {line}
-              </p>
-            )}
-          </fieldset>
+          </div>
         </form>
       </SettingsPanel>
 
-      <div className="results-col">
-        {result.ok ? (
-          <Results output={result.output} compact={compact} first={first} last={last} planText={line} />
-        ) : (
-          <>
-            <p className="problem" role="alert" data-testid="sim-message">
-              {result.message}
-            </p>
-            <LimitsLine />
+      {result.ok ? (
+        <Results output={result.output} compact={compact} first={first} last={last} planText={line} note={noteSlot} />
+      ) : (
+        <>
+          <p className="problem" role="alert" data-testid="sim-message">
+            {result.message}
+          </p>
+          <LimitsLine />
+          {noteSlot}
+          <div className="stack-group">
+            <h3 className="group-title">About these results</h3>
             <div className="stack">
               <LimitsDisclosure />
               <HowItWorks first={first} last={last} plan={plan} />
             </div>
-          </>
-        )}
-        {noteSlot}
-      </div>
+          </div>
+        </>
+      )}
     </section>
   )
 }
@@ -334,7 +348,22 @@ function Swatch({ index }: { index: number }) {
   )
 }
 
-function Results({ output, compact, first, last, planText }: { output: SimOutput; compact: boolean; first: string; last: string; planText: string | null }) {
+/** The title of the results, above the settings: amount, dates and index, and the market day the results run to. */
+function ResultHead({ output }: { output: SimOutput }) {
+  const levelName = output.mode === 'total' ? 'dividends reinvested' : 'price only'
+  return (
+    <div className="result-head">
+      <h3 className="result-title" data-testid="sim-period">
+        {formatRmb(output.amount)} from {output.startDay} to {output.endDay} ({INDEX_MODES.find((m) => m.id === output.mode)!.label})
+      </h3>
+      <p className="result-sub" data-testid="sim-asof">
+        Results run to the US market close of {formatDay(output.endDay)}, not live · {levelName}
+      </p>
+    </div>
+  )
+}
+
+function Results({ output, compact, first, last, planText, note }: { output: SimOutput; compact: boolean; first: string; last: string; planText: string | null; note: ReactNode }) {
   const { sim, mode } = output
   const levelName = mode === 'total' ? 'dividends reinvested' : 'price only'
   const yearly = (r: (typeof sim)['lumpSum']) => (r.yearlyRate === null ? 'n/a (no time passed)' : formatPctSigned(r.yearlyRate))
@@ -352,12 +381,6 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
   ]
   return (
     <div data-testid="sim-results">
-      <h3 className="result-title" data-testid="sim-period">
-        {formatRmb(output.amount)} from {output.startDay} to {output.endDay} ({INDEX_MODES.find((m) => m.id === mode)!.label})
-      </h3>
-      <p className="result-sub" data-testid="sim-asof">
-        Results run to the US market close of {formatDay(output.endDay)}, not live · {levelName}
-      </p>
       {/* On a phone the settings are folded away, so the dip plan is also told here, in one line. */}
       {planText && (
         <p className="plan-line plan-line-results" data-testid="plan-line-results">
@@ -380,7 +403,9 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
               value={
                 <dl className="final-value">
                   <dt>Final value</dt>
-                  <dd data-testid={`card-${s.key}-final`}>{formatRmb(r.finalValue)}</dd>
+                  <dd data-testid={`card-${s.key}-final`}>
+                    <Money text={formatRmb(r.finalValue)} />
+                  </dd>
                 </dl>
               }
               detail={
@@ -418,6 +443,11 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
       <p className="hint chart-note">The cash the buying-dips account has not yet spent. The cash left after each single purchase is the last column under "Purchases".</p>
       <CashChart output={output} height={compact ? 170 : 180} narrow={compact} />
 
+      {/* The advice note sits directly under the charts, not at the end of the page. */}
+      {note}
+
+      <div className="stack-group">
+        <h3 className="group-title">Look closer</h3>
       <div className="stack">
         <Disclosure summary="Compare all figures">
           <div className="scroll-x">
@@ -449,27 +479,9 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
           </div>
         </Disclosure>
 
-        <Disclosure summary="In words">
-          <div data-testid="sim-sentences">
-            {STRATEGIES.map((s) => (
-              <p key={s.key} data-testid={`sentence-${s.key}`}>
-                {sentence(s.key, sim[s.key], output)}
-              </p>
-            ))}
-          </div>
-        </Disclosure>
-
         <Disclosure summary="Tier signals">
           <SignalsTable output={output} />
         </Disclosure>
-
-        <LazyDisclosure summary="The same period with other dip plans" testId="plans-disclosure">
-          {() => <OtherPlansTable output={output} />}
-        </LazyDisclosure>
-
-        <LazyDisclosure summary="Other start dates" testId="windows-disclosure">
-          {() => <OtherStartDates output={output} />}
-        </LazyDisclosure>
 
         <Disclosure summary="Purchases">
           {STRATEGIES.map((s) => {
@@ -512,9 +524,34 @@ function Results({ output, compact, first, last, planText }: { output: SimOutput
           })}
         </Disclosure>
 
+        <LazyDisclosure summary="The same period with other dip plans" testId="plans-disclosure">
+          {() => <OtherPlansTable output={output} />}
+        </LazyDisclosure>
+
+        <LazyDisclosure summary="Other start dates" testId="windows-disclosure">
+          {() => <OtherStartDates output={output} />}
+        </LazyDisclosure>
+
+      </div>
+      </div>
+
+      <div className="stack-group">
+        <h3 className="group-title">About these results</h3>
+      <div className="stack">
+        <Disclosure summary="In words">
+          <div data-testid="sim-sentences">
+            {STRATEGIES.map((s) => (
+              <p key={s.key} data-testid={`sentence-${s.key}`}>
+                {sentence(s.key, sim[s.key], output)}
+              </p>
+            ))}
+          </div>
+        </Disclosure>
+
         <LimitsDisclosure />
 
         <HowItWorks first={first} last={last} plan={output.dipPlan} />
+      </div>
       </div>
     </div>
   )

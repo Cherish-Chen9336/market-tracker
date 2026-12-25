@@ -74,18 +74,18 @@ export function compoundOption(output: CompoundOutput) {
     data: rows.map((r) => [r.month / 12, pick(r)]),
   })
   const series = [
-    line('Money paid in', '#1b5fbf', 'dashed', (r) => r.paidIn),
-    line('Balance', '#2a8a4a', 'solid', (r) => r.balance, 3),
-    line(loss ? 'Interest (loss)' : 'Interest earned', '#d9730d', 'dotted', (r) => r.interest),
+    line('Money paid in', '#b45309', 'dashed', (r) => r.paidIn),
+    line('Balance', '#4f46e5', 'solid', (r) => r.balance, 3),
+    line(loss ? 'Interest (loss)' : 'Interest earned', '#0f766e', 'dotted', (r) => r.interest),
   ]
   return {
     animation: false,
-    textStyle: { fontSize: 12, color: '#4a5260' },
+    textStyle: { fontSize: 12, color: '#5b6472' },
     grid: { left: 64, right: 16, top: 64, bottom: 40 },
-    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: '#4a5260' } },
+    legend: { top: 0, left: 0, itemWidth: 28, textStyle: { fontSize: 12, color: '#5b6472' } },
     tooltip: { trigger: 'axis' as const },
-    xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
-    yAxis: { type: 'value' as const, name: 'RMB', nameTextStyle: { align: 'left' as const }, axisLabel: { formatter: (v: number) => formatAxis(v) }, splitLine: { lineStyle: { color: '#e6e8ec', width: 1 } } },
+    xAxis: { type: 'value' as const, name: 'Years', nameLocation: 'middle' as const, nameGap: 24, min: 0, max: output.years, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
+    yAxis: { type: 'value' as const, name: 'RMB', nameTextStyle: { align: 'left' as const }, axisLabel: { formatter: (v: number) => formatAxis(v) }, splitLine: { lineStyle: { color: '#eceef2', width: 1 } } },
     series,
   }
 }

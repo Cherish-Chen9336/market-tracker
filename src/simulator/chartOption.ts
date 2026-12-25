@@ -1,12 +1,12 @@
 import { formatAxis, formatRmb } from '../format.ts'
 import { STRATEGIES, type SimOutput } from './model.ts'
 
-export const LINE_COLOURS = ['#1b5fbf', '#d9730d', '#7b3fb5'] as const
+export const LINE_COLOURS = ['#4f46e5', '#b45309', '#0f766e'] as const
 /** Line patterns told apart without colour: solid, dashed, dotted (as the screen's cards show them). */
 export const LINE_PATTERN_NAMES = ['solid', 'dashed', 'dotted'] as const
 export const LINE_DASHES = ['', '7 4', '1.5 4'] as const
-const GRID_LINE = '#e6e8ec'
-const TEXT = '#4a5260'
+const GRID_LINE = '#eceef2'
+const TEXT = '#5b6472'
 /** Small markers, so the line pattern stays visible under them; dollar-cost averaging buys about once a month, so its markers are the smallest. */
 const SYMBOL_SIZES = [7, 4, 7] as const
 /** A line with more purchase dates than this has no markers (they would hide its dash pattern); "Purchases" lists every one. */
@@ -55,7 +55,7 @@ export function simulatorOption(output: SimOutput) {
       trigger: 'axis' as const,
       valueFormatter: (v: unknown) => (typeof v === 'number' ? formatRmb(v) : String(v)),
     },
-    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#b9bec7' } }, splitLine: { show: false } },
+    xAxis: { type: 'time' as const, axisLine: { lineStyle: { color: '#d3d7de' } }, splitLine: { show: false } },
     yAxis: {
       type: 'value' as const,
       scale: true,

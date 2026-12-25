@@ -30,6 +30,9 @@ const long = () =>
 const open = (snapshot: Snapshot) => {
   render(<App snapshot={snapshot} />)
   fireEvent.click(screen.getByRole('button', { name: 'Simulator' }))
+  // The dip plan is one field with "Edit"; the tier editor (and the Tiers / Simple choice) opens in place under it. Most tests work on its boxes.
+  const edit = screen.queryByRole('button', { name: /^Edit/ }) // absent when the data has no index prices
+  if (edit && edit.getAttribute('aria-expanded') !== 'true') fireEvent.click(edit)
 }
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const summary = (name: string) => screen.getByText(name, { selector: 'summary' })
