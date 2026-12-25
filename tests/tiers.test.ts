@@ -14,6 +14,7 @@ import {
   simpleDipLevels,
   type StrategyResult,
   type Tier,
+  type TierResult,
   type TierOptions,
 } from '../src/calc/index.ts'
 import { consecutive, fromLevels, weekdays } from './fixtures/make.ts'
@@ -173,6 +174,91 @@ describe('E10 tiered dips (amount 100,000, equal tiers 5/10/15/20/30 unless stat
     expect(r.signals.map((s) => s.outcome)).toEqual(['bought', 'bought-part'])
     expect(r.finalValue).toBeCloseTo(97_029.70297, 5)
     expectInvariants(r)
+  })
+})
+
+describe('E10n a later price changes nothing earlier', () => {
+  // Invented closes with a clear fall and a rebound. D is any day; everything after D is replaced.
+  const BASE = [100, 96, 92, 97, 88, 85, 90, 80, 84, 95, 110, 70, 75, 72]
+  const days = (closes: number[]) => consecutive(closes)
+  const after = (closes: number[], d: number, replacement: number[]) => [...closes.slice(0, d + 1), ...replacement]
+  /** Ways to replace the closes after day d: the first day alone, then all later days. */
+  const variants = (d: number): { name: string; closes: number[] }[] => {
+    const n = BASE.length - d - 1
+    const fill = (f: (k: number) => number) => Array.from({ length: n }, (_, k) => f(k))
+    const out = [
+      { name: 'D+1 alone: spike', closes: after(BASE, d, [1000, ...BASE.slice(d + 2)]) },
+      { name: 'D+1 alone: crash', closes: after(BASE, d, [1, ...BASE.slice(d + 2)]) },
+      { name: 'D+1 alone: same as D', closes: after(BASE, d, [BASE[d], ...BASE.slice(d + 2)]) },
+      { name: 'all later: spike far above every earlier close', closes: after(BASE, d, fill((k) => 1000 + k)) },
+      { name: 'all later: crash', closes: after(BASE, d, fill((k) => 1 + k)) },
+      { name: 'all later: rise then fall', closes: after(BASE, d, fill((k) => (k % 2 === 0 ? 300 : 50))) },
+      { name: 'all later: flat at D', closes: after(BASE, d, fill(() => BASE[d])) },
+    ]
+    return out
+  }
+  const tiers = t([[0.05, 30], [0.1, 30], [0.2, 40]])
+  const cases: { name: string; options: TierOptions }[] = [
+    { name: 'Tiers, high since the start, buy again', options: { tiers, afterNewHigh: 'again' } },
+    { name: 'Tiers, high since the start, buy once, 20% on the start day', options: { tiers, afterNewHigh: 'once', startPercent: 20 } },
+    { name: 'Tiers, rolling high (4 days), buy again', options: { tiers, high: 'rolling', rollingDays: 4, afterNewHigh: 'again' } },
+    { name: 'Tiers, rolling high (4 days), buy once', options: { tiers, high: 'rolling', rollingDays: 4, afterNewHigh: 'once' } },
+  ]
+  /** What may be compared for a day d and the day after it (d + 1). */
+  function expectSameUpTo(a: StrategyResult, b: StrategyResult, d: number, label: string) {
+    const dDate = days(BASE)[d].date
+    const nextDate = days(BASE)[d + 1].date
+    expect(b.ledger.slice(0, d + 1), `${label}: ledger rows up to D`).toEqual(a.ledger.slice(0, d + 1))
+    const upToD = (r: StrategyResult) => r.purchases.filter((p) => p.date <= dDate)
+    expect(upToD(b), `${label}: purchases up to D`).toEqual(upToD(a))
+    // D+1's own purchases: the date and the RMB are fixed on D; the price paid and the units belong to D+1's close.
+    const upToNext = (r: StrategyResult) => r.purchases.filter((p) => p.date <= nextDate).map((p) => [p.date, p.rmb])
+    expect(upToNext(b), `${label}: purchase dates and RMB up to D+1`).toEqual(upToNext(a))
+  }
+  for (let d = 0; d < BASE.length - 1; d++) {
+    it(`E10n Tiers: every later price replaced, D = day ${d}`, () => {
+      for (const { name: caseName, options } of cases) {
+        const a = buyDipTiers(days(BASE), START, AMOUNT, options)
+        const fallsA = fallFromHigh(days(BASE), START, options)
+        for (const v of variants(d)) {
+          const label = `${caseName}; ${v.name}`
+          const b = buyDipTiers(days(v.closes), START, AMOUNT, options)
+          const dDate = days(BASE)[d].date
+          const upToD = <T extends { date: string }>(rows: T[]) => rows.filter((r) => r.date <= dDate)
+          expect(b.signals.filter((s) => s.signalDate <= dDate), `${label}: signals up to D`).toEqual(a.signals.filter((s) => s.signalDate <= dDate))
+          expect(upToD(fallFromHigh(days(v.closes), START, options)), `${label}: falls up to D`).toEqual(upToD(fallsA))
+          expectSameUpTo(a, b, d, label)
+        }
+      }
+    })
+    it(`E10n Simple plan, both code paths: every later price replaced, D = day ${d}`, () => {
+      for (const high of ['start', 'rolling'] as const) {
+        const options = { parts: 4, dip: 0.05, high, rollingDays: 4 }
+        const withSignals = buyDipsWithSignals(days(BASE), START, AMOUNT, options)
+        const original = buyDips(days(BASE), START, AMOUNT, { parts: 4, dip: 0.05 })
+        const dDate = days(BASE)[d].date
+        for (const v of variants(d)) {
+          const label = `Simple, ${high}; ${v.name}`
+          const b = buyDipsWithSignals(days(v.closes), START, AMOUNT, options)
+          expect(b.signals.filter((s) => s.signalDate <= dDate), `${label}: signals up to D`).toEqual(withSignals.signals.filter((s) => s.signalDate <= dDate))
+          expectSameUpTo(withSignals, b, d, label)
+          if (high === 'start') expectSameUpTo(original, buyDips(days(v.closes), START, AMOUNT, { parts: 4, dip: 0.05 }), d, `buyDips; ${v.name}`)
+        }
+      }
+    })
+  }
+  it('E10n the document example: the signal on D is the same, the purchase on D+1 pays D+1\'s own close', () => {
+    const closes = [100, 96, 92, 97, 88]
+    const options = { tiers, afterNewHigh: 'again' } as const
+    const plain = buyDipTiers(days([...closes, 85, 80]), START, AMOUNT, options)
+    const spike = buyDipTiers(days([...closes, 1000, 80]), START, AMOUNT, options)
+    const signalsOn = (r: TierResult, date: string) => r.signals.filter((s) => s.signalDate === date)
+    expect(signalsOn(plain, '2022-01-07').map((x) => [x.tier, x.high, x.close])).toEqual([[2, 100, 88]])
+    expect(signalsOn(spike, '2022-01-07')).toEqual(signalsOn(plain, '2022-01-07'))
+    expect(spent(plain).filter((p) => p[0] <= '2022-01-06')).toEqual([['2022-01-06', 30_000, 97]])
+    expect(spent(spike).filter((p) => p[0] <= '2022-01-06')).toEqual([['2022-01-06', 30_000, 97]])
+    expect(spent(plain).find((p) => p[0] === '2022-01-10')).toEqual(['2022-01-10', 30_000, 85])
+    expect(spent(spike).find((p) => p[0] === '2022-01-10')).toEqual(['2022-01-10', 30_000, 1000])
   })
 })
 

@@ -237,8 +237,9 @@ taking any remainder (as in section 5). The dip size is `X` (default 10%).
 reinvested" or "price only" affects valuation only, not this signal). It is
 checked at each close starting with the day after the start day:
 
-- Keep `high` = the highest signal-index close since the start day (the start
-  day's own close is the first high) and `k` = the number of dip levels
+- Keep `high` = the highest signal-index close so far, counted from the start
+  day up to the day being checked (the start day's own close is the first
+  high; a later close is never used) and `k` = the number of dip levels
   already triggered since `high` was last set (0 at the start).
 - While some parts are still unspent and the close is **at or below**
   `high x (1 - (k+1) x X)`: that is a signal for one more part; add 1 to `k`.
@@ -369,7 +370,7 @@ with past prices. It is not advice and not a forecast.
 | Tier list | 1 to 8 tiers. Each has a **fall** (above 0% and below 100%, each larger than the one before) and a **share** (a whole number of percent, 1 or more). The shares add up to exactly 100. | 5 / 10 / 15 / 20 / 30, 20% each ("Equal") |
 | Bought on the start day | A whole percent from 0 to 100 of the money, bought at once at the start day's close. The rest is the **dip money**. | 0% |
 | After a new high | **Buy again**: every tier may buy again from whatever dip money is left. **Buy once**: each tier buys at most once in the whole run. | Buy again |
-| The high | **Since the start**: the highest close from the start day on. **Last 252 trading days**: the highest close among today and up to 251 earlier closes, never before the start day. | Since the start |
+| The high | **Since the start**: the highest close so far, counted from the start day up to today (never a later close). **Last 252 trading days**: the highest close so far among today and up to 251 earlier closes, never before the start day. | Since the start |
 
 A second ready-made list, **Growing**, has the same falls and shares
 10 / 15 / 20 / 25 / 30%.
@@ -383,7 +384,8 @@ A second ready-made list, **Growing**, has the same falls and shares
    rule of section 5). Parts are handed out in order, 1 to 100. A tier with
    a share of 20% takes 20 parts.
 2. **Each later close**, on the price-only index (as in section 6):
-   - **Earlier high** = the highest of the earlier closes in the window: all
+   - **Earlier high** = the highest close so far, that is the highest of the
+     earlier closes in the window (never a later one): all
      closes from the start day to yesterday; or, with the 252-day setting,
      the up-to-251 closes before today, never before the start day.
    - **New-high day**: today's close is strictly above the earlier high (a
@@ -416,6 +418,19 @@ keeps its own cut into `P` parts: 101 RMB in 4 parts is 25.25 each, where a
 cut into 100 parts first would give 25, 25, 25, 26. The code keeps the
 original function for the Simple plan and tests that the shared loop
 reproduces it purchase by purchase (E10k).
+
+**What is known when.** The plan looks once per trading day, after the close.
+The high on a day is the highest close up to the day before, so it never uses
+a later price. When a tier is reached on day D, the day and the RMB amount are
+fixed on D; only the price paid is not yet known, because it is D+1's close.
+Invented numbers: closes 100, 96, 92, 97, 88; the highest close so far is 100
+on each of those days. On the 3rd day (92) the 5% level (95) is reached: the
+amount is fixed that evening and the purchase is made at the next close, 97.
+Touching 94 during a day and closing at 97 gives no signal, because only
+closes are compared. The page has one price per day, so it does not show what
+a buyer watching prices during the day, or buying at the next morning's
+opening price, would have got; a real fund purchase could also get a different
+price from the next close.
 
 **Fall from the high.** For charts, the same earlier-high rule gives the fall
 on each day: (earlier high - close) / earlier high, and 0 on the start day
@@ -498,6 +513,26 @@ loop gives every purchase date and amount, every ledger row and the summary
 equal to the original function's (recorded from the unchanged code before the
 change: 25.25, 25.25, 25.25, 25.28 and 33,333.33, 33,333.33, 33,333.35). 100%
 on the start day equals lump sum on the data of E3a.
+**E10n. A later price changes nothing earlier.** Invented closes 100, 96, 92,
+97, 88, 85, 90, 80, 84, 95, 110, 70, 75, 72; tiers 5/10/20 with shares
+30/30/40, amount 100,000. Take any day D and replace the closes after D with
+very different values: first D+1 alone (1,000, or 1, or D's own close), then
+all later days (a run far above every earlier close, a crash, an up-and-down
+run, a flat run). Then: every signal dated up to and including D is the same
+(date, tier, high, close, fall, outcome, purchase date, RMB); every "fall from
+the high" figure up to and including D is the same; every account row up to
+and including D is the same; the purchases up to and including D+1 have the
+same dates and RMB amounts (the price paid and the units bought on D+1 may
+differ: they belong to D+1's close). Worked case, D = the 5th day (close 88,
+2022-01-07): the signal on the 3rd day (92 <= 95) buys 30,000 RMB at 97 on the
+4th day; on D, 88 <= 90 (high 100): the 10% tier signals, 30,000 RMB. The
+5th-day purchase is 30,000 RMB whether that day closes at 85 (bought at 85)
+or at 1,000 (bought at 1,000); the signal itself is identical. Run for the
+Tiers plan with both highs (the rolling one with a 4-day window, a setting of
+the code, so that a peak really leaves the window), buy again and buy once,
+and for the Simple plan through both code paths (`buyDips` and
+`buyDipsWithSignals`). It guards against one specific mistake (reading a later
+close); it is not a proof about everything.
 **E10l. Small cases.** A tie with the high is not a new high; a peak leaving
 the 252-day window lowers the high without making tiers available; a close
 just inside and just outside the tolerance; a signal on the last day, with
