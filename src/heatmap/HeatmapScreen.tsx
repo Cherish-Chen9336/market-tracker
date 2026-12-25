@@ -312,7 +312,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
           <div className="explain">
             <p>
               Box size = the company's {shareLabel.charAt(0).toLowerCase() + shareLabel.slice(1)}. Colour = price change over the period: green =
-              gain, red = loss, the brighter the bigger the move; the signed number is in each label, the details and the list. One box per
+              gain, red = loss, the brighter the bigger the move; the signed number is in each label, the details and the "Search or browse" panel. One box per
               share class (for example GOOGL and GOOG are two boxes).
             </p>
             <p>

@@ -10,7 +10,9 @@ simulator (what a past lump sum, monthly buying, or buying after dips would
 have done, in RMB, using past index levels and past exchange rates), and a
 compound interest calculator. The app reads one local data snapshot; the
 browser never calls a data service. It is built as a single HTML file that
-opens offline. The simulator and compound screens use a settings panel beside the results (folded into one line on a phone), three headline figures, a one-line list of limits and a chart, with the long tables and explanations behind closed headings.
+opens offline.
+
+The look is white, calm and minimal, with a dark theme that follows the device's own setting (no switch, nothing stored). The heatmap has a headline figure (the index's own price-only change), a framed map with a colour key, a details panel, "Largest gains / losses" lists, and a "Search or browse" panel that finds any company by ticker or name and lists all of them in a sortable list. The simulator and compound screens have their settings on top, three large headline figures, one short line of limits, and one chart at a time (the simulator has a switch between its three charts), with the long tables and explanations behind closed headings.
 
 ## How to run
 
