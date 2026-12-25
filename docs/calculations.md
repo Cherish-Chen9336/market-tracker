@@ -242,8 +242,8 @@ checked at each close starting with the day after the start day:
   high; a later close is never used) and `k` = the number of dip levels
   already triggered since `high` was last set (0 at the start). The order on
   each day: first compare today's close with the highest EARLIER close in the
-  window (all closes from the start day to yesterday; the Simple plan always
-  uses this window). A strictly higher close sets a new high and shows a 0%
+  window (all closes from the start day to yesterday; the Simple headline uses all
+  closes from its start through yesterday, and the Simple comparison preset uses the screen's high setting). A strictly higher close sets a new high and shows a 0%
   fall; otherwise the levels below are checked against that earlier high.
 - While some parts are still unspent and the close is **at or below**
   `high x (1 - (k+1) x X)`: that is a signal for one more part; add 1 to `k`.
@@ -418,8 +418,9 @@ A second ready-made list, **Growing**, has the same falls and shares
 the dip money cut into `P` parts instead of 100, one tier at each of X, 2X,
 ... up to `P` levels (a level whose threshold is zero or below is left out),
 one part per tier, "buy again", "since the start", 0% on the start day. It
-keeps its own cut into `P` parts: 101 RMB in 4 parts is 25.25 each, where a
-cut into 100 parts first would give 25, 25, 25, 26. The code keeps the
+keeps its own cut into `P` parts: 100.04 RMB in 4 parts is 25.01 each (the cents
+split directly), where a cut into 100 parts first would give 25.00, 25.00,
+25.00, 25.04. The code keeps the
 original function for the Simple plan and tests that the shared loop
 reproduces it purchase by purchase (E10k).
 
@@ -428,12 +429,13 @@ Each day's close is compared with the highest EARLIER close in the selected
 window (since the start, or the last 252 trading days: today plus at most 251
 earlier closes, never before the start day), so it never uses a later price.
 A strictly higher close sets a new high and shows a 0% fall. If dip money remains and there is another trading day, the signal fixes the
-RMB amount to spend that day. The next trading day's closing level and
-exchange rate then decide how many units it buys.
-Invented numbers: closes 100, 96, 92, 97, 88; the highest close so far is 100
+RMB amount that evening. At the next trading close, the selected index level
+and that day's exchange rate determine how many units it buys.
+Invented numbers: suppose 5% is the first available tier, dip money remains, and
+tomorrow is another trading day. Closes 100, 96, 92, 97, 88; the highest close so far is 100
 on each of those days. On the 3rd day (92) the 5% level (95) is reached: the
 amount is fixed that evening and the purchase is made at the next close, 97.
-Touching 94 during a day and closing at 97 gives no signal, because only
+Touching 94 during a day and closing at 97 gives no 5% signal, because only
 closes are compared. The page has one price per day, so it does not show what
 a buyer watching prices during the day, or buying at the next morning's
 opening price, would have got; a real fund purchase could also get a different
