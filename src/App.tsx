@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import type { Snapshot } from '../scripts/types.ts'
 import { CompoundScreen } from './compound/CompoundScreen.tsx'
 import { HeatmapScreen } from './heatmap/HeatmapScreen.tsx'
@@ -23,41 +23,14 @@ export const SOURCES =
 
 export function App({ snapshot = null, isSample = false }: { snapshot?: Snapshot | null; isSample?: boolean }) {
   const [active, setActive] = useState<ScreenId>('heatmap')
-  const [noteHeight, setNoteHeight] = useState(0)
-  const noteRef = useRef<HTMLDivElement>(null)
   const screen = SCREENS.find((s) => s.id === active)!
   const usesMarketData = active !== 'calculator'
 
-  // The page keeps room at its bottom equal to the note bar's real height (it can wrap to two lines).
-  useEffect(() => {
-    const el = noteRef.current
-    if (!el) return
-    const root = document.documentElement
-    const measure = () => {
-      const h = Math.ceil(el.getBoundingClientRect().height)
-      setNoteHeight(h)
-      // The scrolling root needs the value too, for its bottom scroll padding.
-      root.style.setProperty('--note-h', `${h}px`)
-    }
-    measure()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    observer?.observe(el)
-    return () => {
-      observer?.disconnect()
-      root.style.removeProperty('--note-h')
-    }
-    // The bar is a different element when it moves under the heatmap's details row, so measure again then.
-  }, [active, snapshot])
-
-  // On a phone the note sits directly under the heatmap's details row; elsewhere it follows the screen.
-  const noteBar = (
-    <div className="note-bar" ref={noteRef}>
-      <p data-testid="note">{active === 'calculator' ? CALC_NOTE : NOTE}</p>
-    </div>
-  )
+  // The advice note is a plain line in the page (no fixed bar). It follows the screen's results and is never inside a closed heading.
+  const noteBar = <p className="note-line" data-testid="note">{active === 'calculator' ? CALC_NOTE : NOTE}</p>
 
   return (
-    <div className="app" style={{ '--note-h': `${noteHeight}px` } as CSSProperties}>
+    <div className="app">
       <header className="topbar">
         <h1 className="brand">Market Tracker</h1>
         <nav aria-label="Screens">

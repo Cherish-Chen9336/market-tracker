@@ -107,29 +107,78 @@ describe('shared pieces', () => {
   })
 })
 
-describe('focused controls stay clear of the fixed note bar', () => {
-  // jsdom cannot scroll or lay out; the real check is the headless-browser Tab scan.
-  it('gives the scrolling root a bottom scroll padding built from the bar height (once: a margin on top of it doubles the reserve)', () => {
+describe('the note is a plain line outside every heading', () => {
+  const open = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  // jsdom cannot lay out; the real-browser checks (no fixed bar, tab scan, reduced motion) are run against the built page.
+  it('sits in the page flow on each screen, inside no <details>, summary or heading, with every heading closed or open', () => {
+    const { container } = render(<App snapshot={snapshot} />)
+    for (const tab of ['Heatmap', 'Simulator', 'Compound interest']) {
+      open(tab)
+      for (const state of ['closed', 'open']) {
+        container.querySelectorAll('details').forEach((d) => {
+          d.open = state === 'open'
+        })
+        const note = screen.getByTestId('note')
+        expect(note.closest('details'), `${tab} ${state}`).toBeNull()
+        expect(note.closest('summary, h1, h2, h3, h4, [hidden], [aria-hidden="true"]'), `${tab} ${state}`).toBeNull()
+        expect(note.tagName).toBe('P')
+        expect(container.querySelectorAll('.note-bar')).toHaveLength(0)
+      }
+    }
+  })
+
+  it('is also in sight when no data is loaded (market screens)', () => {
+    const { container } = render(<App />)
+    expect(screen.getByTestId('note').textContent).toBe(NOTE)
+    expect(screen.getByTestId('note').closest('details')).toBeNull()
+    expect(container.querySelectorAll('.note-bar')).toHaveLength(0)
+  })
+
+  it('is no longer a fixed bar: the style sheet has no fixed note, no reserved bottom padding and no scroll padding built from a bar height', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    expect(css).toMatch(/scroll-padding-bottom:\s*calc\(var\(--note-h/)
-    expect(css).not.toMatch(/scroll-margin-bottom/)
+    expect(css).not.toMatch(/note-bar/)
+    expect(css).not.toMatch(/--note-h/)
+    expect(css).not.toMatch(/scroll-padding-bottom/)
+    expect(css).not.toMatch(/position:\s*fixed/)
+    expect(css).toMatch(/\.note-line\s*\{[^}]*\}/)
   })
 })
 
 describe('R1 follow-ups', () => {
   const open = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
-  it('puts the note bar height on the scrolling root as well as on the app, and removes it again', () => {
+  it('keeps no note-bar height on the page or the scrolling root', () => {
     const { unmount } = render(<App snapshot={snapshot} />)
-    expect(document.documentElement.style.getPropertyValue('--note-h')).toMatch(/^\d+px$/)
-    unmount()
     expect(document.documentElement.style.getPropertyValue('--note-h')).toBe('')
+    expect((document.querySelector('.app') as HTMLElement).getAttribute('style')).toBeNull()
+    unmount()
   })
 
-  it('marks the pressed segment with more than colour and lets the group wrap', () => {
+  it('marks the pressed segment with more than colour (heavier type and a raised outlined thumb) and lets the group wrap', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    expect(css).toMatch(/\.segmented button\[aria-pressed='true'\][^}]*text-decoration:\s*underline/)
+    expect(css).toMatch(/\.segmented button\[aria-pressed='true'\][^}]*font-weight:\s*650/)
+    expect(css).toMatch(/\.seg-thumb\s*\{[^}]*border:[^;}]*solid[^}]*box-shadow/)
     expect(css).toMatch(/\.segmented\s*\{[^}]*flex-wrap:\s*wrap/)
+  })
+
+  it('marks the chosen tab with aria-current and a filled pill with heavier type', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    render(<App snapshot={snapshot} />)
+    expect(screen.getByRole('button', { name: 'Heatmap' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Simulator' }).getAttribute('aria-current')).toBeNull()
+    expect(css).toMatch(/\.topbar nav button\[aria-current='page'\][^}]*background:[^}]*font-weight:\s*650/)
+  })
+
+  it('switches every transition off when the device asks for less motion, and slides only the period thumb', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[^}]*\*[^}]*transition:\s*none\s*!important/)
+    expect(css).toMatch(/\.segmented\[data-animate\] \.seg-thumb\s*\{[^}]*transition:/)
+  })
+
+  it('uses 16-pixel typing fields on a phone', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    const phone = css.slice(css.lastIndexOf('@media (max-width: 699px)'))
+    expect(phone).toMatch(/input, select[^}]*font-size:\s*16px/)
   })
 
   it('on a phone the note follows the heatmap results (inside the heatmap section), not the end of the page', () => {

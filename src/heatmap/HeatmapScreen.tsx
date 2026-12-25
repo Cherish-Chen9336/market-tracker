@@ -40,13 +40,17 @@ export function legendLabel(change: number): string {
 
 const MEMBERS_CAPTION = "5Y and 10Y show today's index members only, including how they did before they joined. Not the index's own history."
 
-/** The map's height: the window's height less what sits above the map, the details row and the note bar; fixed on a phone. */
-function computeLayout(mapTop: number | null, detailsHeight = 0): { narrow: boolean; height: number } {
+/**
+ * The map's height: the window's height less what sits above the map and everything below it (details, the members caption on 5Y and
+ * 10Y, the note line), so the whole map and the note fit the window. Fixed on a phone. `below` is the measured space from the map's
+ * bottom to the note's bottom; before it can be measured, the one details row is allowed for.
+ */
+function computeLayout(mapTop: number | null, below: number | null = null): { narrow: boolean; height: number } {
   const narrow = window.innerWidth < PHONE_WIDTH
   if (narrow) return { narrow, height: PHONE_MAP_HEIGHT }
-  const note = document.querySelector('.note-bar')?.getBoundingClientRect().height ?? 0
   const top = mapTop ?? 0
-  return { narrow, height: Math.max(MIN_MAP_HEIGHT, Math.floor(window.innerHeight - top - Math.max(DETAILS_ROW_HEIGHT, detailsHeight) - note - 24)) }
+  const rest = below ?? DETAILS_ROW_HEIGHT + 24
+  return { narrow, height: Math.max(MIN_MAP_HEIGHT, Math.floor(window.innerHeight - top - rest - 24)) }
 }
 
 export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapshot; noteSlot?: ReactNode }) {
@@ -65,6 +69,8 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const toolbarRef = useRef<HTMLDivElement>(null)
   const asofRef = useRef<HTMLDivElement>(null)
   const detailsRef = useRef<HTMLDivElement>(null)
+  const captionRef = useRef<HTMLParagraphElement>(null)
+  const applyRef = useRef<() => void>(() => {})
   const scrollPending = useRef(0)
   const [scrollTick, setScrollTick] = useState(0)
 
@@ -79,14 +85,17 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const scale = COLOUR_SCALE[period]
   const showMembers = period === '5Y' || period === '10Y'
 
-  // The map is as tall as the window allows, using the real height of the details row and the real space above the map.
+  // The map is as tall as the window allows, using the real space above the map and the real space under it (details, caption, note).
   // A change is acted on at most once every 150 ms (each change rebuilds the chart).
   useLayoutEffect(() => {
     const apply = () => {
       const top = mapRef.current ? mapRef.current.getBoundingClientRect().top + window.scrollY : null
-      const next = computeLayout(top, detailsRef.current?.offsetHeight ?? 0)
+      const note = document.querySelector('.note-line')
+      const below = mapRef.current && note ? note.getBoundingClientRect().bottom - mapRef.current.getBoundingClientRect().bottom : null
+      const next = computeLayout(top, below)
       setLayout((old) => (old.narrow === next.narrow && old.height === next.height ? old : next))
     }
+    applyRef.current = apply
     apply()
     let timer: ReturnType<typeof setTimeout> | undefined
     const onResize = () => {
@@ -96,13 +105,18 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
     window.addEventListener('resize', onResize)
     // The details row can wrap taller, and the lines above the map can wrap, without the window changing.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize)
-    for (const el of [toolbarRef.current, asofRef.current, detailsRef.current]) if (el) observer?.observe(el)
+    for (const el of [toolbarRef.current, asofRef.current, detailsRef.current, captionRef.current]) if (el) observer?.observe(el)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('resize', onResize)
       observer?.disconnect()
     }
   }, [])
+
+  // The members caption on 5Y and 10Y takes room under the map: measure again when it comes or goes.
+  useLayoutEffect(() => {
+    applyRef.current()
+  }, [showMembers])
 
   // After a pick, bring the whole details row into view once it has been drawn with the new company (it can be taller, and the map
   // changes height a moment later), so it ends above the fixed note bar. Runs again if the layout changes soon after the pick.
@@ -296,7 +310,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
       </div>
 
       {showMembers && (
-        <p className="caption" data-testid="members-caption">
+        <p className="caption" data-testid="members-caption" ref={captionRef}>
           {MEMBERS_CAPTION}
         </p>
       )}
