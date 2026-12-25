@@ -35,7 +35,6 @@ export function GainsLosses({
   period,
   periodWords,
   count,
-  members,
   onPick,
   onBrowse,
 }: {
@@ -43,10 +42,9 @@ export function GainsLosses({
   period: PeriodKey
   periodWords: string
   count: number
-  /** The "today's members only" line, on 5Y and 10Y. */
-  members: string | null
   onPick: (c: SnapshotCompany) => void
-  onBrowse: () => void
+  /** Opens the browse panel; given the link that was pressed so that focus can return to it. */
+  onBrowse: (opener: HTMLElement) => void
 }) {
   const { gains, losses, noData } = largestMoves(companies, period, count)
   return (
@@ -59,12 +57,7 @@ export function GainsLosses({
           {noData} {noData === 1 ? 'company has' : 'companies have'} no data for this period and {noData === 1 ? 'is' : 'are'} left out.
         </p>
       )}
-      {members && (
-        <p className="gl-foot" data-testid="gl-members">
-          {members}
-        </p>
-      )}
-      <button type="button" className="gl-browse" onClick={onBrowse} data-testid="gl-browse">
+      <button type="button" className="gl-browse" onClick={(e) => onBrowse(e.currentTarget)} data-testid="gl-browse">
         Browse all {companies.length} companies <span aria-hidden="true">›</span>
       </button>
     </div>

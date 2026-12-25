@@ -66,6 +66,9 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
   const [layout, setLayout] = useState(() => (typeof window === 'undefined' ? { narrow: false, height: 600 } : computeLayout(null)))
   const mapRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const whoRef = useRef<HTMLHeadingElement>(null)
+  const afterPick = useRef<'details' | 'ranking' | null>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const asofRef = useRef<HTMLDivElement>(null)
   const detailsRef = useRef<HTMLDivElement>(null)
@@ -136,6 +139,28 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
     scrollPending.current = Date.now()
     setScrollTick((n) => n + 1)
   }
+  // A row of the gains and losses panel disappears when it is picked (the details take its place): focus moves to the details instead of falling to the page.
+  const pickFromRanking = (c: SnapshotCompany) => {
+    afterPick.current = 'details'
+    pick(c)
+  }
+  // "Back": nothing is picked again, so the gains and losses panel returns; focus goes to its first row (or its Browse link).
+  const back = () => {
+    afterPick.current = 'ranking'
+    setSelected(null)
+    setHovered(null)
+  }
+  useEffect(() => {
+    if (afterPick.current === 'details' && selected) {
+      whoRef.current?.focus()
+      afterPick.current = null
+    } else if (afterPick.current === 'ranking' && !selected) {
+      const root = detailsRef.current
+      ;(root?.querySelector<HTMLElement>('.gl-row') ?? root?.querySelector<HTMLElement>('.gl-browse'))?.focus()
+      afterPick.current = null
+    }
+  }, [selected])
+
   return (
     <section className="heatmap" aria-label="Heatmap">
       <div className="heat-head">
@@ -169,12 +194,14 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
           <SearchOrBrowse
             companies={snapshot.companies}
             period={period}
+            periodWords={PERIOD_WORDS[period]}
             shareLabel={shareLabel}
             members={showMembers ? MEMBERS_CAPTION : null}
             open={browseOpen}
             onOpenChange={setBrowseOpen}
             onPick={pick}
             triggerRef={triggerRef}
+            openerRef={openerRef}
           />
         </div>
       </div>
@@ -187,7 +214,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
         <div className="details" ref={detailsRef} data-testid="details" aria-live="polite">
           {shown ? (
             <>
-              <h3 className="details-who">
+              <h3 className="details-who" ref={whoRef} tabIndex={-1}>
                 <span className="details-name">{shown.name}</span> <span className="details-ticker">({shown.ticker})</span>
               </h3>
               <p className="details-meta">
@@ -218,6 +245,11 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
                   })}
                 </tbody>
               </table>
+              {selected && (
+                <button type="button" className="details-back" onClick={back}>
+                  ‹ Back to largest gains and losses
+                </button>
+              )}
             </>
           ) : (
             <GainsLosses
@@ -225,9 +257,11 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
               period={period}
               periodWords={PERIOD_WORDS[period]}
               count={layout.narrow ? 3 : 5}
-              members={showMembers ? MEMBERS_CAPTION : null}
-              onPick={pick}
-              onBrowse={() => setBrowseOpen(true)}
+              onPick={pickFromRanking}
+              onBrowse={(opener) => {
+                openerRef.current = opener
+                setBrowseOpen(true)
+              }}
             />
           )}
         </div>

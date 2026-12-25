@@ -102,7 +102,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 /* "Search or browse": a button shaped like a field; it opens the panel below, only when asked. */
 .search-trigger { display: inline-flex; align-items: center; gap: var(--s2); width: 240px; max-width: 100%; min-height: var(--control); padding: 0 var(--s4); font: inherit; color: var(--muted); text-align: left; justify-content: flex-start; }
 .search-icon { flex: none; }
-.browse-panel { position: absolute; right: 0; top: calc(100% + var(--s2)); z-index: 10; display: flex; flex-direction: column; width: min(560px, calc(100vw - 2 * var(--pad) - var(--s5))); max-height: min(70vh, 620px); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(20, 24, 31, 0.16); }
+.browse-layer { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding: 10vh var(--pad) 0; background: rgba(20, 24, 31, 0.22); overscroll-behavior: contain; }
+.browse-panel { position: relative; display: flex; flex-direction: column; width: min(560px, 100%); max-height: min(76vh, 620px); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(20, 24, 31, 0.16); overscroll-behavior: contain; }
 .browse-top { display: flex; gap: var(--s2); align-items: center; }
 .browse-top input { flex: 1 1 auto; min-width: 0; min-height: var(--control); padding: 0 var(--s4); font: inherit; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); }
 .browse-close { flex: none; width: var(--control); padding: 0; font-size: var(--fs-lg); line-height: 1; }
@@ -114,12 +115,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .browse-list { list-style: none; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
 .browse-list li { border-top: 1px solid var(--line); }
 .browse-none { padding: var(--s3) 0; color: var(--muted); }
-.browse-row { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) 12em 4.5em 5.5em; align-items: baseline; gap: var(--s2); width: 100%; min-height: 44px; padding: 6px var(--s1); border: 0; border-radius: var(--s2); background: none; text-align: left; font-variant-numeric: tabular-nums; }
+.browse-row { position: relative; display: grid; grid-template-columns: 4.5em minmax(0, 1fr) 12em 4.5em 5.5em; align-items: baseline; gap: var(--s2); width: 100%; min-height: 44px; padding: 6px var(--s1); border: 0; border-radius: var(--s2); background: none; text-align: left; font-variant-numeric: tabular-nums; }
 .browse-row:hover { background: var(--soft); }
 .b-ticker { font-weight: 650; }
 .b-name, .b-sector { color: var(--muted); overflow-wrap: anywhere; }
 .b-share, .b-change { text-align: right; }
 .b-change { font-weight: 600; }
+/* The details when a company is picked: a way back to the ranking */
+.details-back { margin-top: var(--s2); border: 0; background: none; color: var(--accent); font-weight: 600; padding: 0 var(--s1); min-height: 36px; }
+.details-back:hover:not(:disabled) { background: none; text-decoration: underline; }
+.details-who:focus { outline: none; }
+.details-who:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 /* Largest gains and losses (shown while nothing is picked) */
 .gains-losses { display: flex; flex-direction: column; gap: var(--s3); }
 .gl-title { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
@@ -139,7 +145,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .details { grid-area: details; min-width: 0; }
 .key { grid-area: key; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2) var(--s5); min-width: 0; }
 @media (min-width: 1000px) {
-  .map-row { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: 'map details' 'key details'; }
+  .map-row { grid-template-columns: minmax(0, 1fr) 260px; grid-template-areas: 'map details' 'key details'; }
   .details { align-self: start; }
 }
 /* Colour key: a thin stepped strip, drawn with the map's own colour function (see the screen), then "no data". */
@@ -287,14 +293,16 @@ table.results td.plan-message { text-align: left; color: var(--muted); }
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 
-/* The browse panel on a phone fills the screen: typing field and sort choices stay at the top, the list scrolls; the sector is read out but not drawn. */
-@media (max-width: 699px) {
-  .browse-panel { position: fixed; inset: 0; z-index: 30; width: auto; max-height: none; height: 100%; border: 0; border-radius: 0; box-shadow: none; padding: var(--s3) var(--pad) 0; }
-  .browse-row { grid-template-columns: minmax(0, 1fr) 4.5em 5.5em; row-gap: 0; }
+/* The browse panel on a phone, and on a computer window that is short (a phone turned sideways), fills the visible screen: typing field and sort
+   choices stay at the top, the list scrolls; the sector is read out but not drawn. --vv-h and --vv-top follow the visible area when an on-screen keyboard is open. */
+@media (max-width: 699px), (max-height: 500px) {
+  .browse-layer { display: block; padding: 0; background: none; height: 100vh; height: 100dvh; height: var(--vv-h, 100dvh); top: var(--vv-top, 0); bottom: auto; }
+  .browse-panel { position: absolute; inset: 0; width: auto; max-height: none; height: 100%; border: 0; border-radius: 0; box-shadow: none; padding: var(--s3) var(--pad) 0; }
+  .browse-row { grid-template-columns: minmax(0, 1fr) 4.5em 5.5em; row-gap: 0; min-height: 52px; }
   .b-ticker { grid-column: 1; grid-row: 1; }
   .b-name { grid-column: 1; grid-row: 2; font-size: var(--fs-xs); }
   .b-share { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .b-change { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   .b-sector { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .browse-row { position: relative; min-height: 52px; }
+  .browse-top input { font-size: 16px; }
 }

@@ -39,6 +39,12 @@ const openBrowse = () => {
 const browseBox = () => screen.getByLabelText('Find a company (ticker or name)') as HTMLInputElement
 const browseRows = () => within(screen.getByTestId('browse-list')).queryAllByRole('button')
 const rowTicker = (row: HTMLElement) => row.querySelector('.b-ticker')!.textContent
+/** What is drawn: the text without the words that are only for a screen reader. */
+const visibleText = (el: Element) => {
+  const copy = el.cloneNode(true) as Element
+  copy.querySelectorAll('.sr-only').forEach((n) => n.remove())
+  return copy.textContent
+}
 const pickBySearch = (text: string) => {
   openBrowse()
   fireEvent.change(browseBox(), { target: { value: text } })
@@ -146,7 +152,7 @@ describe('heatmap screen', () => {
     expect(missing).toBeTruthy()
     openBrowse()
     const row = browseRows().find((r) => rowTicker(r) === missing.ticker)!
-    expect(row.querySelector('.b-change')!.textContent).toBe('no data')
+    expect(visibleText(row.querySelector('.b-change')!)).toBe('no data')
     unmount()
     render(<App snapshot={snapshot} isSample />)
     expect(screen.getByTestId('sample-banner').textContent).toBe('SAMPLE DATA - not real figures')
@@ -487,8 +493,8 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     expect(status.textContent).toBe('No companies found.')
     fireEvent.change(browseBox(), { target: { value: 'Sample' } })
     expect(status.textContent).toBe(`${browseRows().length} companies found.`)
-    // a press outside the card closes it (jsdom is wide here)
-    fireEvent.pointerDown(screen.getByLabelText('Sector'))
+    // a click on the dimmed screen around the card closes it; nothing under it is pressed (jsdom is wide here)
+    fireEvent.click(screen.getByTestId('browse-backdrop'))
     expect(screen.queryByTestId('browse-panel')).toBeNull()
   })
 
@@ -511,7 +517,8 @@ describe('heatmap redesign (row 2, legend, drop-down, sorting, search, caption)'
     render(<App snapshot={snapshot} />)
     openBrowse()
     const c = snapshot.companies[0]
-    const row = screen.getByRole('button', { name: new RegExp(`^${c.ticker} ${c.name} ${c.sector} ${c.share.toFixed(2)}% `) })
+    const row = screen.getByRole('button', { // (the test library's name routine drops the space inside a hidden-label span; Chrome's own tree is checked in a real browser)
+    name: new RegExp(`^${c.ticker} ${c.name} ${c.sector} Index share\\s*${c.share.toFixed(2)}% Change over 1-day\\s*`) })
     expect(row).toBeTruthy()
   })
 
@@ -702,11 +709,16 @@ describe('the gains and losses panel on the screen', () => {
     expect(panel().getByLabelText(/^Largest gains/).textContent).not.toContain('none')
     expect(screen.getByTestId('gl-nodata').textContent).toBe('1 company has no data for this period and is left out.')
   })
-  it('carries the "today\'s members only" line with it on 5Y and 10Y and not on 1D', () => {
+  it('says the "today\'s members only" sentence once while nothing is picked (under the map), not again in the panel; the browse panel has its own at the top', () => {
     render(<App snapshot={snapshot} />)
     expect(screen.queryByTestId('gl-members')).toBeNull()
     fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '5Y' }))
-    expect(screen.getByTestId('gl-members').textContent).toContain("today's index members")
+    expect(screen.queryByTestId('gl-members')).toBeNull()
+    expect(panel().queryByText(/today's index members/)).toBeNull()
+    expect(screen.getAllByText(/today's index members/)).toHaveLength(1)
+    expect(screen.getByTestId('members-caption').textContent).toContain("today's index members")
+    openBrowse()
+    expect(screen.getByTestId('browse-members').textContent).toContain("today's index members")
   })
   it('shows three of each on a phone, and "Browse all N companies" opens the panel with focus in its typing field', () => {
     const wide = window.innerWidth
@@ -744,7 +756,9 @@ describe('the "Search or browse" panel', () => {
     expect(screen.getByTestId('search-status').textContent).toBe(`${snapshot.companies.length} companies listed.`)
     for (const c of snapshot.companies) {
       const row = browseRows().find((r) => rowTicker(r) === c.ticker)!
-      expect(row.textContent).toBe(`${c.ticker} ${c.name} ${c.sector} ${c.share.toFixed(2)}% ${signedPercent(c.changes['1D'])}`)
+      // what is drawn is unchanged; the screen-reader-only labels ("Index share", "Change over 1-day") sit before the two figures
+      expect(visibleText(row)).toBe(`${c.ticker} ${c.name} ${c.sector} ${c.share.toFixed(2)}% ${signedPercent(c.changes['1D'])}`)
+      expect(row.textContent).toBe(`${c.ticker} ${c.name} ${c.sector} Index share ${c.share.toFixed(2)}% Change over 1-day ${signedPercent(c.changes['1D'])}`)
     }
   })
   it('opens on the Down arrow from the field, and Enter or a click on it opens it too', () => {
@@ -837,5 +851,125 @@ describe('the "Search or browse" panel', () => {
     expect(container.textContent).not.toMatch(/All companies \(/)
     expect(screen.queryByTestId('search-results')).toBeNull()
     expect(container.querySelectorAll('.all-companies')).toHaveLength(0)
+  })
+})
+
+describe('the browse panel as a real modal (fix round)', () => {
+  const pageRoot = (container: HTMLElement) => container
+  it('makes the rest of the page inert and the page unscrollable while open, and puts both back on close', () => {
+    const { container } = render(<App snapshot={snapshot} />)
+    const root = document.documentElement
+    expect(pageRoot(container).hasAttribute('inert')).toBe(false)
+    openBrowse()
+    expect(pageRoot(container).hasAttribute('inert')).toBe(true)
+    expect(screen.getByTestId('browse-backdrop').closest('[inert]')).toBeNull() // the panel itself is outside the inert part
+    expect(screen.getByTestId('browse-panel').closest('[inert]')).toBeNull()
+    expect(root.style.overflow).toBe('hidden')
+    fireEvent.keyDown(browseBox(), { key: 'Escape' })
+    expect(pageRoot(container).hasAttribute('inert')).toBe(false)
+    expect(root.style.overflow).toBe('')
+    expect(document.body.style.overflow).toBe('')
+  })
+  it('puts the page back when the panel goes away by picking a row too', () => {
+    const { container } = render(<App snapshot={snapshot} />)
+    openBrowse()
+    fireEvent.click(browseRows()[0])
+    expect(pageRoot(container).hasAttribute('inert')).toBe(false)
+    expect(document.documentElement.style.overflow).toBe('')
+    expect(document.querySelector('[data-testid="browse-backdrop"]')).toBeNull()
+  })
+  it('does not close on a press of something behind it (nothing behind can be pressed); a click on the dimmed backdrop closes, a click inside the card does not', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    fireEvent.pointerDown(screen.getByLabelText('Sector'))
+    expect(screen.queryByTestId('browse-panel')).not.toBeNull()
+    fireEvent.click(screen.getByTestId('browse-panel'))
+    expect(screen.queryByTestId('browse-panel')).not.toBeNull()
+    fireEvent.click(screen.getByTestId('browse-backdrop'))
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
+  })
+  it('brings focus back into the panel if it ever lands outside it', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    ;(screen.getByLabelText('Sector') as HTMLSelectElement).focus()
+    expect(document.activeElement).toBe(browseBox())
+  })
+  it('gives focus back to the control that opened it: the field, or the "Browse all" link; the field if that link is gone', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    fireEvent.keyDown(browseBox(), { key: 'Escape' })
+    expect(document.activeElement).toBe(trigger())
+    const link = screen.getByTestId('gl-browse')
+    fireEvent.click(link)
+    expect(document.activeElement).toBe(browseBox())
+    fireEvent.keyDown(browseBox(), { key: 'Escape' })
+    expect(document.activeElement).toBe(link)
+    fireEvent.click(link)
+    fireEvent.click(browseRows()[0]) // a pick removes the link (the details take the ranking's place): focus goes to the field
+    expect(screen.queryByTestId('gl-browse')).toBeNull()
+    expect(document.activeElement).toBe(trigger())
+  })
+  it('ignores Enter, Escape and the arrow keys while an input method is composing (isComposing, or key code 229)', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    fireEvent.change(browseBox(), { target: { value: snapshot.companies[0].ticker } })
+    fireEvent.keyDown(browseBox(), { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(browseBox(), { key: 'Enter', keyCode: 229 })
+    expect(screen.queryByTestId('browse-panel')).not.toBeNull()
+    fireEvent.keyDown(browseBox(), { key: 'ArrowDown', isComposing: true })
+    expect(document.activeElement).toBe(browseBox())
+    fireEvent.keyDown(browseBox(), { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(browseBox(), { key: 'Escape', keyCode: 229 })
+    expect(screen.queryByTestId('browse-panel')).not.toBeNull()
+    // the same keys with no composing do act
+    fireEvent.keyDown(browseBox(), { key: 'Enter' })
+    expect(screen.queryByTestId('browse-panel')).toBeNull()
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(snapshot.companies[0].ticker)
+  })
+  it('labels the two figures in a row for a screen reader: "Index share" before the share, "Change over <period>" before the change', () => {
+    render(<App snapshot={snapshot} />)
+    openBrowse()
+    const row = browseRows()[0]
+    expect(row.querySelector('.b-share .sr-only')!.textContent).toBe('Index share ')
+    expect(row.querySelector('.b-change .sr-only')!.textContent).toBe('Change over 1-day ')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: '10Y' }))
+    openBrowse()
+    expect(browseRows()[0].querySelector('.b-change .sr-only')!.textContent).toBe('Change over 10-year ')
+  })
+  it('moves focus to the details after a pick in the gains and losses panel, and "Back to largest gains and losses" restores the ranking with focus on its first row', () => {
+    render(<App snapshot={snapshot} />)
+    const first = within(screen.getByTestId('gains-losses')).getAllByRole('button').find((b) => b.className === 'gl-row')!
+    const ticker = first.querySelector('.gl-ticker')!.textContent!
+    first.focus()
+    fireEvent.click(first)
+    const heading = within(screen.getByTestId('details')).getByRole('heading')
+    expect(heading.textContent).toContain(ticker)
+    expect(heading.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(heading)
+    const back = within(screen.getByTestId('details')).getByRole('button', { name: /Back to largest gains and losses/ })
+    fireEvent.click(back)
+    expect(screen.getByTestId('gains-losses')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Back to largest gains and losses/ })).toBeNull()
+    expect(document.activeElement).toBe(within(screen.getByTestId('gains-losses')).getAllByRole('button').find((b) => b.className === 'gl-row'))
+  })
+  it('nothing picked still shows the ranking; a hover alone shows details without the Back control', () => {
+    render(<App snapshot={snapshot} />)
+    expect(screen.getByTestId('gains-losses')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Back to largest gains and losses/ })).toBeNull()
+    fireEvent.click(screen.getByTestId('hover-' + snapshot.companies[0].ticker))
+    expect(within(screen.getByTestId('details')).getByRole('heading').textContent).toContain(snapshot.companies[0].ticker)
+    expect(screen.queryByRole('button', { name: /Back to largest gains and losses/ })).toBeNull()
+  })
+  it('is a centred card with a dimming backdrop on a computer and fills the visible screen on a phone or a short window (sizes follow the visible viewport)', () => {
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).toMatch(/\.browse-layer\s*\{[^}]*position:\s*fixed[^}]*overscroll-behavior:\s*contain/)
+    expect(css).toMatch(/\.browse-panel\s*\{[^}]*overscroll-behavior:\s*contain/)
+    const block = css.slice(css.indexOf('@media (max-width: 699px), (max-height: 500px)'))
+    expect(block).toMatch(/\.browse-layer\s*\{[^}]*100dvh[^}]*var\(--vv-h/)
+    expect(block).toMatch(/\.browse-layer\s*\{[^}]*var\(--vv-top/)
+    expect(block).toMatch(/\.browse-panel\s*\{[^}]*inset:\s*0/)
+    expect(block).toMatch(/\.b-sector\s*\{[^}]*clip-path:\s*inset\(50%\)/)
+    expect(block).toMatch(/\.browse-top input\s*\{[^}]*font-size:\s*16px/)
   })
 })

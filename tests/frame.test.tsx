@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../scripts/types.ts'
 import { App, CALC_NOTE, NOTE } from '../src/App.tsx'
-import { OUT_OF_DATE_TEXT, formatDay, formatDayWithWeekday, formatRefreshed, maybeOutOfDate } from '../src/format.ts'
+import { OUT_OF_DATE_TEXT, formatDay, formatDayWithWeekday, formatRefreshed, daysSinceMarketDay, maybeOutOfDate } from '../src/format.ts'
 import { MAP_GROUND, treemapOption } from '../src/heatmap/chartOption.ts'
 import { Card } from '../src/ui/Card.tsx'
 import { Disclosure } from '../src/ui/Disclosure.tsx'
@@ -50,6 +50,19 @@ describe('the "may be out of date" hint (New York days after the market day)', (
     expect(maybeOutOfDate('2026-12-24', at('2026-12-28T05:00:00Z'))).toBe(true)
     // 27 Dec 23:30 UTC is 18:30 in New York: day 3 even though UTC is nearly 28 Dec.
     expect(maybeOutOfDate('2026-12-24', at('2026-12-27T23:30:00Z'))).toBe(false)
+  })
+  it('gives no hint, and does not throw, for a day that does not exist or a clock that is not a time', () => {
+    const now = at('2027-03-10T12:00:00Z')
+    expect(daysSinceMarketDay('2026-02-31', now)).toBeNull()
+    expect(maybeOutOfDate('2026-02-31', now)).toBe(false)
+    expect(maybeOutOfDate('2026-13-01', now)).toBe(false)
+    expect(maybeOutOfDate('2026-00-10', now)).toBe(false)
+    expect(maybeOutOfDate('2026-04-31', now)).toBe(false)
+    expect(daysSinceMarketDay('2024-02-29', at('2024-03-02T12:00:00Z'))).toBe(2) // a real leap day still works
+    const bad = new Date(Number.NaN)
+    expect(() => daysSinceMarketDay('2026-12-24', bad)).not.toThrow()
+    expect(daysSinceMarketDay('2026-12-24', bad)).toBeNull()
+    expect(maybeOutOfDate('2026-12-24', bad)).toBe(false)
   })
   it('does not depend on the device time zone', () => {
     const was = process.env.TZ

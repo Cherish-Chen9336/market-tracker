@@ -79,10 +79,13 @@ export const newYorkDay = (now: Date): string => {
   return `${p.year}-${p.month}-${p.day}`
 }
 
-/** How many New York calendar days after the market day the clock is now (negative if the clock is before it); null if the market day is not a plain day. */
+/** How many New York calendar days after the market day the clock is now (negative if the clock is before it); null if the market day is not a real calendar day or the clock reading is not a time. */
 export const daysSinceMarketDay = (marketDay: string, now: Date): number | null => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(marketDay)
-  if (!m) return null
+  if (!m || Number.isNaN(now.getTime())) return null
+  // A day that does not exist (31 Feb) rolls over in Date: it is not a market day.
+  const t = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+  if (t.getUTCFullYear() !== +m[1] || t.getUTCMonth() !== +m[2] - 1 || t.getUTCDate() !== +m[3]) return null
   const today = newYorkDay(now).split('-').map(Number)
   return Math.round((Date.UTC(today[0], today[1] - 1, today[2]) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86_400_000)
 }
