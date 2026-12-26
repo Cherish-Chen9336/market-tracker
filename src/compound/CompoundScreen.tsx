@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { EChart, type LegendSelection } from '../charts/EChart.tsx'
 import { formatRmb, formatRmbSigned } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
-import { Money } from '../ui/Money.tsx'
+import { lossClass, Money, Unit } from '../ui/Money.tsx'
+import { TableBox } from '../ui/TableBox.tsx'
 import { Disclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
@@ -106,8 +107,8 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
                   </div>
                 }
               >
-                <div className="scroll">
-                  <table data-testid="compound-years">
+                <TableBox label="Year by year table">
+                  <table className="data" data-testid="compound-years">
                     <thead>
                       <tr>
                         <th scope="col">Year</th>
@@ -120,14 +121,20 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
                       {yearly.map(({ label, row }) => (
                         <tr key={row.month}>
                           <td>{label}</td>
-                          <td>{formatRmb(row.paidIn)}</td>
-                          <td>{formatRmbSigned(row.interest)}</td>
-                          <td>{formatRmb(row.balance)}</td>
+                          <td>
+                            <Unit text={formatRmb(row.paidIn)} />
+                          </td>
+                          <td className={lossClass(formatRmbSigned(row.interest))}>
+                            <Unit text={formatRmbSigned(row.interest)} />
+                          </td>
+                          <td>
+                            <Unit text={formatRmb(row.balance)} />
+                          </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableBox>
               </Disclosure>
               {howToRead}
             </div>

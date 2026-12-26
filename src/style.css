@@ -8,6 +8,8 @@
   --on-ink: #ffffff; --hover: rgba(20, 24, 31, 0.04); --hover-weak: rgba(20, 24, 31, 0.03); --bar: rgba(20, 24, 31, 0.08);
   --shadow-thumb: rgba(20, 24, 31, 0.12); --shadow-panel: rgba(20, 24, 31, 0.16); --backdrop: rgba(20, 24, 31, 0.22);
   --problem-bg: #fdecee; --problem-line: #b00020; --problem-ink: #7a0014;
+  /* selected-part tint, table edge shadow */
+  --accent-soft: rgba(79, 70, 229, 0.16); --accent-soft-strong: rgba(79, 70, 229, 0.26); --hover-strong: rgba(20, 24, 31, 0.09); --edge: rgba(20, 24, 31, 0.16);
   /* spacing, radius and sizes */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
   --pad: 16px; --gap: 12px; --radius: 12px; --pill: 999px; --control: 40px; --page-max: 1600px;
@@ -28,6 +30,7 @@
     --on-ink: #0f131a; --hover: rgba(255, 255, 255, 0.06); --hover-weak: rgba(255, 255, 255, 0.05); --bar: rgba(255, 255, 255, 0.14);
     --shadow-thumb: rgba(0, 0, 0, 0.5); --shadow-panel: rgba(0, 0, 0, 0.6); --backdrop: rgba(0, 0, 0, 0.6);
     --problem-bg: #3a1219; --problem-line: #ff7a82; --problem-ink: #ffb4ba;
+    --accent-soft: rgba(154, 161, 255, 0.32); --accent-soft-strong: rgba(154, 161, 255, 0.42); --hover-strong: rgba(255, 255, 255, 0.12); --edge: rgba(0, 0, 0, 0.55);
     color-scheme: dark;
   }
   /* The chart library draws the dot in each legend key with a white fill of its own; on the dark page it takes the page colour. */
@@ -70,25 +73,17 @@ h3 { font-size: var(--fs-md); font-weight: 650; margin: 10px 0 6px; }
 nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 button { font: inherit; padding: 0 var(--s4); min-height: var(--control); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); cursor: pointer; transition: background-color var(--fade) ease, color var(--fade) ease, border-color var(--fade) ease; }
 button:hover:not(:disabled) { background: var(--soft); }
-/* Focus ring: the accent, with a halo in the page colour so it stays visible on any ground. */
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 4px var(--bg); }
 .sample-banner { background: var(--danger); color: #fff; font-weight: bold; padding: 10px; text-align: center; font-size: 1.1rem; margin: 6px 0; border-radius: var(--radius); }
 /* Shared pieces (src/ui) */
-/* Disclosures: grouped rows on one soft panel; each row is the browser's own <details>, with an arrow at the right. */
-.stack { margin: var(--s5) 0 0; background: var(--soft); border-radius: var(--radius); }
-.disclosure { border-top: 1px solid var(--line); margin: 0; }
-.stack > .disclosure:first-child { border-top: 0; }
-/* The outer corners are rounded on the first and last rows themselves, so nothing inside the group is clipped (chart tooltips). */
-.stack > .disclosure:first-child, .stack > .disclosure:first-child > summary { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
-.stack > .disclosure:last-child:not([open]) > summary { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
-.stack > .disclosure:last-child { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); }
-.disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); list-style: none; cursor: pointer; font-weight: 550; padding: var(--s3) var(--s4); min-height: 48px; }
+/* Disclosures: grouped rows, one hairline between them (no grey slab); each row is the browser's own <details>, with an arrow at the right. */
+.stack { margin: var(--s5) 0 0; border-top: 1px solid var(--line); }
+.disclosure { border-bottom: 1px solid var(--line); margin: 0; }
+.disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); list-style: none; cursor: pointer; font-weight: 550; padding: var(--s3) var(--s2); min-height: 48px; }
 .disclosure > summary::-webkit-details-marker { display: none; }
 .disclosure > summary::after { content: ''; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -3px 2px 0 0; }
 .disclosure[open] > summary::after { transform: rotate(-135deg); margin: 3px 2px 0 0; }
 .disclosure > summary:hover { background: var(--hover); }
-.stack .disclosure > summary:focus-visible { outline-offset: -3px; box-shadow: none; }
-.disclosure-body { padding: 0 var(--s4) var(--s4); }
+.disclosure-body { padding: var(--s1) var(--s2) var(--s4); }
 /* The period track: a soft track with a raised outlined "thumb" on the chosen button (shape and weight, not only colour). */
 .segmented { position: relative; display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 22px; max-width: 100%; background: var(--soft); }
 .segmented button { position: relative; z-index: 1; border: 1px solid transparent; border-radius: var(--pill); background: none; color: var(--muted); font-weight: 500; min-width: 38px; min-height: 34px; padding: 0 var(--s3); flex: 1 0 auto; }
@@ -98,7 +93,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .segmented:not([data-thumb]) button[aria-pressed='true'] { background: var(--surface); border-color: var(--accent); box-shadow: 0 1px 2px var(--shadow-thumb); }
 .seg-thumb { position: absolute; left: 0; top: 0; z-index: 0; border-radius: var(--pill); background: var(--surface); border: 1.5px solid var(--accent); box-shadow: 0 1px 2px var(--shadow-thumb); pointer-events: none; }
 .segmented[data-animate] .seg-thumb { transition: transform var(--move) ease, width var(--move) ease, height var(--move) ease; }
-.segmented button:focus-visible { box-shadow: 0 0 0 4px var(--bg); }
 .card { background: none; padding: var(--s3) var(--s4); }
 .card-label { color: var(--muted); font-size: var(--fs-xs); }
 .card-value { font-size: var(--fs-lg); font-weight: 650; margin: 4px 0 2px; letter-spacing: -0.01em; }
@@ -287,24 +281,42 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 }
 .problem { background: var(--problem-bg); border: 1px solid var(--problem-line); color: var(--problem-ink); padding: 10px var(--s4); border-radius: var(--radius); font-weight: 600; }
 .chart { width: 100%; max-width: 100%; }
-/* A very wide table (the largest allowed amount) scrolls inside its own box instead of widening the page. */
-.scroll-x { max-width: 100%; overflow-x: auto; }
-table.results { border-collapse: collapse; width: 100%; background: var(--surface); margin: 8px 0; }
-table.results caption { text-align: left; font-weight: 600; padding: 4px 0; }
-table.results th, table.results td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
-table.results th[scope='row'], table.results thead th:first-child { text-align: left; font-weight: 600; }
-.scroll { max-height: 260px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--s3); }
-.scroll table { border-collapse: collapse; width: 100%; }
-.scroll th, .scroll td { padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--line); }
-.scroll thead th { position: sticky; top: 0; background: var(--soft); }
+/* Data tables: one pattern. The table sits in a scroll box (src/ui/TableBox.tsx) that is named, can take focus, and scrolls sideways inside itself when
+   the table is wider than the screen; the first column stays in view, a small shadow shows once it has moved, and a hint shows only while columns are hidden. */
+.table-wrap { margin: var(--s2) 0; }
+.table-box { position: relative; max-width: 100%; overflow-x: auto; background-color: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  /* soft edge shadows that show only while there is more to scroll to (the two covering strips scroll with the content) */
+  background-image: linear-gradient(to right, var(--surface), var(--surface)), linear-gradient(to right, var(--surface), var(--surface)), linear-gradient(to right, var(--edge), transparent), linear-gradient(to left, var(--edge), transparent);
+  background-position: left center, right center, left center, right center; background-repeat: no-repeat; background-size: 24px 100%, 24px 100%, 10px 100%, 10px 100%; background-attachment: local, local, scroll, scroll; }
+.scroll-hint { margin: var(--s1) var(--s1) 0; color: var(--muted); font-size: var(--fs-xs); }
+table.data { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
+/* The caption stays at the left, as wide as the visible box, while the table scrolls under it. */
+.table-box { container-type: inline-size; }
+table.data caption:not(.sr-only) { text-align: left; font-weight: 650; padding: var(--s3) var(--s4) var(--s2); }
+table.data caption > span { display: inline-block; position: sticky; left: var(--s4); max-width: calc(100cqw - 2 * var(--s4)); }
+table.data th, table.data td { padding: 10px var(--s4); border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+table.data thead th { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; vertical-align: bottom; white-space: normal; border-bottom-color: var(--line-strong); }
+table.data thead th:not(:first-child) { min-width: 6.5rem; }
+table.data tbody th, table.data tbody td:first-child { text-align: left; font-weight: 400; color: var(--ink); }
+table.data tbody th { white-space: normal; }
+table.data tbody th[scope='row'] { width: 19rem; min-width: 11rem; }
+table.data thead th:first-child, table.data thead th.text { text-align: left; }
+table.data tbody tr:last-child > * { border-bottom: 0; }
+table.data .unit { color: var(--muted); font-size: var(--fs-xs); }
+table.data td.neg { color: var(--loss); }
+table.data td.text { white-space: normal; min-width: 12rem; text-align: left; }
+/* The first column stays in view while the rest scrolls sideways. */
+table.data thead > tr > :first-child, table.data tbody > tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.table-box[data-scrolled] table.data thead > tr > :first-child, .table-box[data-scrolled] table.data tbody > tr > :first-child { box-shadow: 6px 0 8px -6px var(--edge); }
+table.data tbody tr:hover > * { background: var(--soft); }
+@media (max-width: 699px) {
+  table.data th, table.data td { padding: 10px var(--s3); }
+  table.data caption:not(.sr-only) { padding-left: var(--s3); padding-right: var(--s3); }
+  table.data caption > span { left: var(--s3); max-width: calc(100cqw - 2 * var(--s3)); }
+  table.data tbody th[scope='row'] { width: auto; min-width: 8.5rem; }
+}
 details { margin: 8px 0; }
 summary { cursor: pointer; font-weight: 600; min-height: 28px; }
-@media (max-width: 700px) {
-  table.results th, table.results td { padding: 5px 4px; font-size: 0.8rem; }
-}
-@media (max-width: 400px) {
-  table.results th, table.results td { padding: 5px 3px; font-size: 0.74rem; }
-}
 /* Dip plan settings: the tier editor and the one-line plan description */
 .tier-editor { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 460px; }
 .tier-fill { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -317,14 +329,11 @@ summary { cursor: pointer; font-weight: 600; min-height: 28px; }
 .tier-remove { padding: 0; min-width: 40px; width: 40px; min-height: 40px; font-size: var(--fs-md); line-height: 1; }
 .tier-total { margin: 0; font-size: var(--fs-small); color: var(--ink); }
 .plan-line { margin: 0; font-size: var(--fs-small); color: var(--muted); }
-table.results td.plan-message { text-align: left; color: var(--muted); }
+table.data td.plan-message { white-space: normal; text-align: left; color: var(--muted); }
 .windows-notes { margin: 8px 0 0; padding-left: 18px; }
 .windows-notes li { margin: 4px 0; }
 .chart-note { margin: 2px 0 4px; color: var(--muted); font-size: var(--fs-small); }
-.plan-line-results { display: none; margin: var(--s3) 0 var(--s3); }
-@media (max-width: 699px) {
-  .plan-line-results { display: block; }
-}
+.plan-line-results { margin: var(--s3) 0 var(--s3); }
 
 /* 16-pixel typing fields on a phone, so an iPhone does not zoom the page when one is focused. */
 @media (max-width: 699px) {
@@ -356,10 +365,84 @@ table.results td.plan-message { text-align: left; color: var(--muted); }
 .chart-switch { max-width: 100%; }
 .chart-area .chart-note { margin: var(--s2) 0 0; max-width: 78ch; }
 .chart-area .tier-key { margin: var(--s1) 0 0; color: var(--ink); font-size: var(--fs-small); }
-/* On a phone the dip plan is told once, in the line under the folded settings; the copy inside the settings is not drawn (it stays for the dip field's Edit button). */
-@media (max-width: 699px) {
-  .plan-inline.has-results-copy { display: none; }
-}
 @media (max-width: 699px) {
   .segmented.chart-switch button { padding: 0 var(--s2); }
 }
+
+/* Typing fields, selects and the date field: the closed look, and one focus look. The pop-up lists and the calendar stay the browser's own.
+   accent-color tints what the browser draws itself; color-scheme (set above) makes the browser's parts follow the light or dark look. */
+input, select { accent-color: var(--accent); }
+/* The select's arrow and the date field's icon are small inline pictures (src/ui/Controls.tsx) drawn over the right end of the browser's own control: no image file, no data: address,
+   so they show under any strict content policy. The browser's list, calendar, keys and phone pickers are untouched. */
+.control { position: relative; display: block; min-width: 0; max-width: 100%; }
+.control > svg { position: absolute; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted); }
+.select-chevron { right: 16px; }
+@media (max-width: 700px) { .sector-pick .select-chevron { right: 11px; } }
+.inputs select, .sector-pick select { -webkit-appearance: none; appearance: none; padding-right: 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) { .sector-pick select { padding-right: 30px; } }
+/* Every field fills its own box (a native date field on an iPhone otherwise keeps its own width and runs past the card): no native look, a block that fills its column and may shrink,
+   a set height (an empty date field collapses on iOS) and left-aligned text. */
+.inputs input, .inputs select, .control > input, .control > select { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: var(--control); box-sizing: border-box; }
+.inputs label, .field-row > label, .inputs .control { min-width: 0; }
+input[type='date'] { text-align: left; }
+input[type='date']::-webkit-date-and-time-value { text-align: left; min-width: 0; margin: 0; }
+input[type='date']::-webkit-datetime-edit { padding: 0; }
+/* Our calendar icon replaces the browser's where the browser has a clickable one (the browser's stays as an invisible click target and keeps its own focus ring);
+   elsewhere (Firefox, a phone) the browser's own icon or picker shows and ours is not drawn. */
+.date-icon { display: none; right: 15px; }
+@supports selector(::-webkit-calendar-picker-indicator) {
+  .date-icon { display: block; }
+  input[type='date']::-webkit-calendar-picker-indicator { background: none; width: 28px; height: 28px; padding: 0; margin: 0 -6px 0 0; border-radius: 50%; cursor: pointer; }
+}
+/* The part being typed in (month, day or year) is tinted in the accent, not the system blue. */
+input[type='date']::-webkit-datetime-edit-month-field:focus-within, input[type='date']::-webkit-datetime-edit-day-field:focus-within, input[type='date']::-webkit-datetime-edit-year-field:focus-within { background-color: var(--accent-soft); color: var(--ink); border-radius: 4px; outline: none; }
+
+/* Our own drop-down and calendar (computers; a touch device keeps the browser's own select and date field). Every picture in them is an inline <svg>. */
+.dd-button { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); width: 100%; min-height: var(--control); padding: 0 var(--s4); font: inherit; font-weight: normal; text-align: left; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--pill); }
+.dd-button:hover:not(:disabled) { background: var(--surface); border-color: var(--ink); }
+.dd-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-button .select-chevron { flex: none; color: var(--muted); transition: transform var(--fade) ease; }
+.dd-button[aria-expanded='true'] .select-chevron { transform: rotate(180deg); }
+.sector-pick .dd-button { max-width: 100%; }
+@media (max-width: 700px) { .sector-pick .dd-button { padding: 0 var(--s3); } }
+.date-control input { padding-right: 46px; }
+.date-button { position: absolute; right: 6px; top: 20px; transform: translateY(-50%); display: grid; place-items: center; width: 32px; height: 32px; min-height: 0; padding: 0; color: var(--muted); background: none; border: 0; border-radius: 50%; }
+.date-button:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
+.field-hint { display: block; margin-top: var(--s1); color: var(--danger); font-size: var(--fs-xs); font-weight: 600; }
+.pop { z-index: 40; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px var(--shadow-panel); overflow: auto; }
+.listbox { list-style: none; margin: 0; padding: 6px; max-height: 260px; overflow: auto; }
+/* The chosen row: a pale accent fill and heavier type (no box border, no tick). The row the keys are on: a slightly stronger fill and a 3px bar at the left. */
+.listbox li { position: relative; display: flex; align-items: center; min-height: 40px; padding: 6px 14px; border-radius: 8px; color: var(--ink); cursor: pointer; user-select: none; }
+.listbox li[aria-selected='true'] { background: var(--accent-soft); font-weight: 650; }
+.listbox li:hover { background: var(--hover); }
+.listbox li[aria-selected='true']:hover { background: var(--accent-soft); }
+.listbox li.is-active { background: var(--hover-strong); }
+.listbox li[aria-selected='true'].is-active { background: var(--accent-soft-strong); }
+.listbox li.is-active::before { content: ''; position: absolute; left: 3px; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--accent); }
+.cal { width: 312px; max-width: calc(100vw - 16px); padding: var(--s3); }
+.cal-head { display: flex; align-items: center; gap: var(--s1); margin-bottom: 6px; }
+.cal-title { flex: 1 1 auto; text-align: center; font-weight: 650; font-size: var(--fs-md); }
+.cal-head button { display: grid; place-items: center; width: 36px; min-height: 36px; padding: 0; font-size: 16px; color: var(--ink); background: none; border: 0; border-radius: 50%; }
+.cal-head button:hover:not(:disabled) { background: var(--hover); }
+.cal-head button:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
+.cal table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.cal th { padding: var(--s1) 0; color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; }
+.cal td { padding: 1px; text-align: center; }
+.cal .day { display: grid; place-items: center; width: 100%; aspect-ratio: 1; min-height: 38px; padding: 0; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 50%; }
+.cal .day:hover:not(:disabled) { background: var(--hover); }
+.cal .day.outside-month { color: var(--muted); }
+.cal .day:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.cal .day.today { border-color: var(--line-strong); font-weight: 650; }
+.cal .day[aria-selected='true'] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.cal-foot { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); padding-top: 10px; border-top: 1px solid var(--line); }
+.cal-foot button { min-height: 34px; padding: 0 var(--s3); font-size: 13px; }
+.cal-range { margin: var(--s2) 0 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 699px) { .dd-button { font-size: 16px; } .listbox li { min-height: 44px; font-size: 16px; } }
+
+/* Focus: one ring, one line, no glow and no halo anywhere. A bordered shape (typing field, select, date field, pill button) turns its own 1px border accent and adds
+   a 1px accent line just inside it: one solid 2px ring, no grey line, no gap. A shape with no border of its own (tabs, segmented choices, text links, rows) gets a 2px ring. */
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; border-color: var(--accent) !important; }
+summary:focus-visible, a:focus-visible, [tabindex]:focus-visible, .topbar nav button:focus-visible, .segmented button:focus-visible, .edit-link:focus-visible, .details-back:focus-visible, .gl-browse:focus-visible, .date-button:focus-visible, .cal-head button:focus-visible, .cal .day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A row inside a scrolling list draws its ring inside, so the list's edge never cuts it. */
+.browse-row:focus-visible, .gl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.stack .disclosure > summary:focus-visible { outline-offset: -3px; }

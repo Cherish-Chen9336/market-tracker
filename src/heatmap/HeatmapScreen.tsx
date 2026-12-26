@@ -1,3 +1,4 @@
+import { Select } from '../ui/Controls.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { PERIOD_KEYS, type PeriodKey } from '../../scripts/periods.ts'
 import type { Snapshot, SnapshotCompany } from '../../scripts/types.ts'
@@ -193,14 +194,14 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
         <div className="toolbar" ref={toolbarRef}>
           <Segmented className="periods" label="Period" options={PERIOD_KEYS.map((p) => ({ value: p, label: p }))} value={period} onChange={setPeriod} />
           <label className="sector-pick">
-            <select aria-label="Sector" value={zoom ?? ''} onChange={(e) => setZoom(e.target.value === '' ? null : e.target.value)}>
+            <Select label="Sector" value={zoom ?? ''} onChange={(e) => setZoom(e.target.value === '' ? null : e.target.value)}>
               <option value="">All sectors</option>
               {sectors.map((s) => (
                 <option key={s.name} value={s.name}>
                   {s.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <SearchOrBrowse
             companies={snapshot.companies}

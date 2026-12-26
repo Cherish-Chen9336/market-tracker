@@ -1,5 +1,7 @@
 import { PALETTES, useScheme } from '../ui/theme.ts'
 import { useMemo, type ReactNode } from 'react'
+import { lossClass, Unit } from '../ui/Money.tsx'
+import { TableBox } from '../ui/TableBox.tsx'
 import { EChart, type LegendSelection } from '../charts/EChart.tsx'
 import { formatPct, formatPctSigned, formatRmb } from '../format.ts'
 import { LINE_DASHES, LINE_PATTERN_NAMES } from './chartOption.ts'
@@ -27,9 +29,11 @@ export function OtherPlansTable({ output, note = null }: { output: SimOutput; no
   const rows = useMemo(() => otherPlans(output), [output])
   return (
     <div data-testid="plans-block">
-      <div className="scroll-x" tabIndex={0} role="region" aria-label="Plans table">
-        <table className="results" data-testid="plans-table">
-          <caption>What each plan did in this one past period. Results depend on the period shown.</caption>
+      <TableBox label="Plans table">
+        <table className="data" data-testid="plans-table">
+          <caption>
+            <span>What each plan did in this one past period. Results depend on the period shown.</span>
+          </caption>
           <thead>
             <tr>
               <th scope="col">Plan</th>
@@ -47,11 +51,15 @@ export function OtherPlansTable({ output, note = null }: { output: SimOutput; no
                 <th scope="row">{label}</th>
                 {row.result ? (
                   <>
-                    <td>{formatRmb(row.result.finalValue)}</td>
-                    <td>{row.result.yearlyRate === null ? 'n/a' : formatPctSigned(row.result.yearlyRate)}</td>
+                    <td>
+                      <Unit text={formatRmb(row.result.finalValue)} />
+                    </td>
+                    <td className={row.result.yearlyRate === null ? undefined : lossClass(formatPctSigned(row.result.yearlyRate))}>{row.result.yearlyRate === null ? 'n/a' : formatPctSigned(row.result.yearlyRate)}</td>
                     <td>{formatPct(row.result.deepestFall)}</td>
                     <td>{formatPct(row.result.averageCashShare)}</td>
-                    <td>{formatRmb(row.result.cashLeft)}</td>
+                    <td>
+                      <Unit text={formatRmb(row.result.cashLeft)} />
+                    </td>
                     <td>{row.result.purchases.filter((p) => p.rmb > 0).length}</td>
                   </>
                 ) : (
@@ -63,7 +71,7 @@ export function OtherPlansTable({ output, note = null }: { output: SimOutput; no
             ))}
           </tbody>
         </table>
-      </div>
+      </TableBox>
       <p className="hint">
         All rows use the amount, start date and index above, and the high as set. Equal tiers: falls of 5, 10, 15, 20 and 30%, 20% of the dip money each. Growing tiers:
         the same falls, shares of 10, 15, 20, 25 and 30%. The preset dip plans start with 0% invested, except the final preset, which starts with 50%. The rows are always in this
@@ -105,10 +113,12 @@ function WindowsBody({ view, output, note, selected, onLegendChange }: { view: W
       <p className="hint" data-testid="windows-caption">
         {windowCaption(view)}
       </p>
-      <div className="scroll-x" tabIndex={0} role="region" aria-label="Summary table">
-        <table className="results" data-testid="windows-summary">
+      <TableBox label="Summary table">
+        <table className="data" data-testid="windows-summary">
           <caption>
-            Final value in RMB over {s.count === 1 ? '1 window' : `${s.count} windows`} of {view.years} years
+            <span>
+              Final value in RMB over {s.count === 1 ? '1 window' : `${s.count} windows`} of {view.years} years
+            </span>
           </caption>
           <thead>
             <tr>
@@ -123,15 +133,21 @@ function WindowsBody({ view, output, note, selected, onLegendChange }: { view: W
             {spreadRows.map((r, i) => (
               <tr key={r.key} data-testid={`windows-${r.key}`}>
                 <th scope="row">{STRATEGIES[i].name}</th>
-                <td>{formatRmb(s[r.key].lowest)}</td>
-                <td>{formatRmb(s[r.key].median)}</td>
-                <td>{formatRmb(s[r.key].highest)}</td>
+                <td>
+                  <Unit text={formatRmb(s[r.key].lowest)} />
+                </td>
+                <td>
+                  <Unit text={formatRmb(s[r.key].median)} />
+                </td>
+                <td>
+                  <Unit text={formatRmb(s[r.key].highest)} />
+                </td>
                 <td>{r.below === null ? '—' : `${r.below} of ${s.count}`}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </TableBox>
       <p data-testid="windows-count">{windowCountSentence(view)}</p>
 
       <h4 className="chart-title">Final value by start date</h4>
@@ -150,8 +166,8 @@ function WindowsBody({ view, output, note, selected, onLegendChange }: { view: W
         .
       </p>
 
-      <div className="scroll" tabIndex={0} role="region" aria-label="Every window table" data-testid="windows-table">
-        <table>
+      <TableBox label="Every window table" testId="windows-table">
+        <table className="data">
           <caption className="sr-only">Every window: start, end and final value of each strategy, in RMB</caption>
           <thead>
             <tr>
@@ -170,13 +186,15 @@ function WindowsBody({ view, output, note, selected, onLegendChange }: { view: W
                 <td>{r.span.startDate}</td>
                 <td>{r.span.endDate}</td>
                 {STRATEGIES.map((st) => (
-                  <td key={st.key}>{formatRmb(r[st.key].finalValue)}</td>
+                  <td key={st.key}>
+                    <Unit text={formatRmb(r[st.key].finalValue)} />
+                  </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </TableBox>
 
       <ul className="hint windows-notes">
         <li>

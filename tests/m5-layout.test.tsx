@@ -100,8 +100,14 @@ describe('simulator: settings on top, the dip plan as one field with Edit', () =
       const panel = screen.getByRole('form', { hidden: true }).closest('details')!
       expect(panel.open).toBe(false)
       expect(panel.querySelector('summary')!.textContent).toContain('Edit settings')
+      // folded: the plan is told once, in the line under the card
+      expect(screen.getByTestId('plan-line-results').textContent).toContain('Buying dips: 5 tiers')
+      expect(screen.queryByTestId('plan-line')).toBeNull()
       fireEvent.click(panel.querySelector('summary')!)
       expect(panel.open).toBe(true)
+      // open: the plan is told once, inside the Buying dips box, and the line under the card is gone
+      expect(screen.queryByTestId('plan-line-results')).toBeNull()
+      expect(screen.getByTestId('plan-line').textContent).toContain('5 tiers')
       expect(panel.contains(editButton())).toBe(true)
       fireEvent.click(editButton())
       for (const label of ['Amount (RMB)', 'Start date', 'Index', /Spread the purchases over/, /Tier 1 fall/, /Tier 1 share/, /Bought on the start day/, /After a new high/, /Highest close so far/]) {
@@ -110,8 +116,6 @@ describe('simulator: settings on top, the dip plan as one field with Edit', () =
         expect(panel.contains(field)).toBe(true)
       }
       for (const b of ['Fill: Equal', 'Fill: Growing', 'Add a tier', 'Remove tier 1', 'Tiers', 'Simple']) expect(panel.contains(screen.getByRole('button', { name: b }))).toBe(true)
-      // the plan is also told in the results, since the settings are folded away
-      expect(screen.getByTestId('plan-line-results').textContent).toContain('Buying dips: 5 tiers')
     })
   })
 })
@@ -352,16 +356,36 @@ describe('M6: one chart at a time', () => {
     expect(pressed()[1]).toBe('Falls and tiers:true')
     expect(charts()).toEqual(['falls-chart'])
   })
-  it('the dip plan is told once on a phone: the line under the folded settings stays, the copy inside the settings is not drawn', () => {
+  it('the dip plan is told once on a phone, in the visible place: under the folded settings card while it is folded, inside the Buying dips box while the settings are open', () => {
     const css = readFileSync('src/style.css', 'utf8')
-    expect(css).toMatch(/@media \(max-width: 699px\) \{\s*\.plan-inline\.has-results-copy \{ display: none; \}/)
+    expect(css).not.toMatch(/has-results-copy/)
     atWidth(390, () => {
       goTo(wobble(), 'Simulator')
-      expect(screen.getByTestId('plan-line-results').textContent).toBe('Buying dips: 5 tiers, 20% each; a tier can buy again after a new high.')
-      expect(screen.getByTestId('plan-line').className).toBe('plan-inline has-results-copy')
+      const text = '5 tiers, 20% each; a tier can buy again after a new high.'
+      const count = () => document.body.textContent!.split(text).length - 1
+      // folded: one copy, the line under the card
+      expect(screen.getByTestId('plan-line-results').textContent).toBe('Buying dips: ' + text)
+      expect(screen.queryByTestId('plan-line')).toBeNull()
+      expect(count()).toBe(1)
       // the dip field's Edit button is still there for the folded settings
       expect(document.querySelector('.settings-panel .edit-link')!.textContent).toContain('Edit') // inside the folded panel
+      // open the settings: one copy, now inside the box
+      fireEvent.click(document.querySelector('.settings-panel > summary')!)
+      expect(screen.queryByTestId('plan-line-results')).toBeNull()
+      expect(screen.getByTestId('plan-line').textContent).toBe(text)
+      expect(screen.getByTestId('plan-line').closest('.dip-field')).not.toBeNull()
+      expect(count()).toBe(1)
+      // fold them again: back under the card
+      fireEvent.click(document.querySelector('.settings-panel > summary')!)
+      expect(screen.getByTestId('plan-line-results').textContent).toBe('Buying dips: ' + text)
+      expect(screen.queryByTestId('plan-line')).toBeNull()
+      expect(count()).toBe(1)
     })
+  })
+  it('on a wide screen the plan is told once, inside the Buying dips box (there is no line under the settings)', () => {
+    goTo(wobble(), 'Simulator')
+    expect(screen.getByTestId('plan-line').textContent).toBe('5 tiers, 20% each; a tier can buy again after a new high.')
+    expect(screen.queryByTestId('plan-line-results')).toBeNull()
   })
   it('on a phone with a bad amount the results copy is gone, so the copy inside the settings is the one drawn (not hidden)', () => {
     atWidth(390, () => {

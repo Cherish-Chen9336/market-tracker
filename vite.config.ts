@@ -30,5 +30,5 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: { input: 'index.html', output: { entryFileNames: 'market-tracker.js' } },
   },
-  test: { environment: 'jsdom', include: ['tests/**/*.test.{ts,tsx}'], testTimeout: 30_000 },
+  test: { environment: 'jsdom', include: ['tests/**/*.test.{ts,tsx}'], setupFiles: ['tests/setup.ts'], testTimeout: 30_000 },
 })

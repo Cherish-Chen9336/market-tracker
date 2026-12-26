@@ -257,7 +257,7 @@ describe('the tier editor', () => {
   it('the one-line plan description follows the settings, and "Learn more: how it works" holds the full sentences', () => {
     open(wobble())
     expect(screen.getByTestId('plan-line').textContent).toBe('5 tiers, 20% each; a tier can buy again after a new high.')
-    expect(screen.getByTestId('plan-line-results').textContent).toBe('Buying dips: 5 tiers, 20% each; a tier can buy again after a new high.')
+    expect(screen.queryByTestId('plan-line-results')).toBeNull() // told once, inside the box (wide screen)
     type(/After a new high/, 'once')
     type(/Bought on the start day/, '25')
     type(/^Highest close so far/, 'rolling')

@@ -8,3 +8,17 @@ export function Money({ text }: { text: string }) {
     </>
   )
 }
+
+/** A table figure with its unit set quiet: the text is the same ("318,420.55 RMB"). */
+export function Unit({ text }: { text: string }) {
+  const m = /^(.*) (RMB|USD)$/.exec(text)
+  if (!m) return <>{text}</>
+  return (
+    <>
+      {m[1]} <span className="unit">{m[2]}</span>
+    </>
+  )
+}
+
+/** The class for a figure cell: a loss (the text starts with a minus sign) is drawn in the loss colour; the sign is always in the text too. */
+export const lossClass = (text: string): string | undefined => (text.startsWith('-') ? 'neg' : undefined)

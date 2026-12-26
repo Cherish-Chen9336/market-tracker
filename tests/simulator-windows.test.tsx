@@ -296,13 +296,13 @@ describe('step 6.3 fix round (screen)', () => {
     expect(hint).toContain('The preset dip plans start with 0% invested, except the final preset, which starts with 50%.')
     expect(hint).not.toMatch(/buy nothing on the start day/)
     expect(hint).toMatch(/no taxes, fees or inflation/)
-    const boxes = [...screen.getByTestId('plans-block').querySelectorAll('.scroll-x')]
+    const boxes = [...screen.getByTestId('plans-block').querySelectorAll('.table-box')]
     expect(boxes.map((b) => [b.getAttribute('role'), b.getAttribute('tabindex'), b.getAttribute('aria-label')])).toEqual([['region', '0', 'Plans table']])
     await openSection('Other start dates', 'windows-block')
     const intro = screen.getByTestId('windows-intro').textContent!
     expect(intro).toMatch(/first trading day in the data of each calendar month/)
     expect(intro).toContain('(the first is 2016-12-09)')
-    const sum = screen.getByTestId('windows-summary').closest('.scroll-x')!
+    const sum = screen.getByTestId('windows-summary').closest('.table-box')!
     expect([sum.getAttribute('role'), sum.getAttribute('tabindex'), sum.getAttribute('aria-label')]).toEqual(['region', '0', 'Summary table'])
     const r = runSimulation(long(), input())
     if (!r.ok) throw new Error(r.message)

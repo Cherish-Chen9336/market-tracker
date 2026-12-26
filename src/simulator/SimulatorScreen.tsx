@@ -4,9 +4,11 @@ import type { Snapshot } from '../../scripts/types.ts'
 import type { AfterNewHigh, HighKind } from '../calc/index.ts'
 import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, formatUsd } from '../format.ts'
 import { Card } from '../ui/Card.tsx'
-import { Money } from '../ui/Money.tsx'
+import { lossClass, Money, Unit } from '../ui/Money.tsx'
+import { TableBox } from '../ui/TableBox.tsx'
+import { DateInput, Select } from '../ui/Controls.tsx'
 import { Disclosure, LazyDisclosure } from '../ui/Disclosure.tsx'
-import { SettingsPanel } from '../ui/SettingsPanel.tsx'
+import { SettingsPanel, WIDE_FROM } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
 import { PALETTES, useScheme } from '../ui/theme.ts'
 import { Segmented } from '../ui/Segmented.tsx'
@@ -56,6 +58,9 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   const [legends, setLegends] = useState<{ value: LegendSelection; windows: LegendSelection }>({ value: {}, windows: {} })
   const plan = input.dipPlan ?? 'simple'
   const line = planLine(input)
+  // The dip plan's one-line description is drawn once: inside the Buying dips box while the settings are open, and under the folded settings card on a phone while they are folded.
+  const [settingsOpen, setSettingsOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= WIDE_FROM)
+  const outsideLine = Boolean(line) && result.ok && compact && !settingsOpen
 
   if (!first || !last) {
     return (
@@ -69,7 +74,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
   return (
     <section className="simulator screen-stack" aria-label="Strategy simulator">
       {result.ok ? <ResultHead output={result.output} /> : null}
-      <SettingsPanel brief={`${input.amount.trim()} RMB · from ${input.start || 'no date'}`}>
+      <SettingsPanel onOpenChange={setSettingsOpen} brief={`${input.amount.trim()} RMB · from ${input.start || 'no date'}`}>
         <form className="inputs" onSubmit={(e) => e.preventDefault()} aria-label="Simulator settings">
           <div className="field-row">
             <label>
@@ -78,25 +83,25 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
             </label>
             <label>
               Start date
-              <input type="date" value={input.start} min={first} max={last} onChange={(e) => set('start', e.target.value)} />
+              <DateInput label="Start date" value={input.start} min={first} max={last} onChange={(e) => set('start', e.target.value)} />
             </label>
             <label>
               Index
-              <select value={input.mode} onChange={(e) => set('mode', e.target.value as IndexMode)}>
+              <Select label="Index" value={input.mode} onChange={(e) => set('mode', e.target.value as IndexMode)}>
                 {INDEX_MODES.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <label>
               Spread the purchases over
-              <select value={input.dcaWindow} onChange={(e) => set('dcaWindow', e.target.value as DcaWindow)}>
+              <Select label="Spread the purchases over" value={input.dcaWindow} onChange={(e) => set('dcaWindow', e.target.value as DcaWindow)}>
                 <option value="whole">the whole period (one a month)</option>
                 <option value="12">12 months</option>
                 <option value="36">36 months</option>
-              </select>
+              </Select>
             </label>
           </div>
           <div className="dip-field" role="group" aria-label="Buying dips">
@@ -104,9 +109,11 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
               <span className="dip-label">Buying dips</span>
               <span className="dip-text">
                 {line ? (
-                  <span className={result.ok ? 'plan-inline has-results-copy' : 'plan-inline'} data-testid="plan-line">
-                    {line}
-                  </span>
+                  outsideLine ? null : (
+                    <span className="plan-inline" data-testid="plan-line">
+                      {line}
+                    </span>
+                  )
                 ) : (
                   <span className="dip-check">The dip settings need a look: press Edit.</span>
                 )}
@@ -149,17 +156,17 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
                       </label>
                       <label>
                         After a new high
-                        <select value={input.afterNewHigh ?? 'again'} onChange={(e) => set('afterNewHigh', e.target.value as AfterNewHigh)}>
+                        <Select label="After a new high" value={input.afterNewHigh ?? 'again'} onChange={(e) => set('afterNewHigh', e.target.value as AfterNewHigh)}>
                           <option value="again">Buy again</option>
                           <option value="once">Buy once</option>
-                        </select>
+                        </Select>
                       </label>
                       <label>
                         Highest close so far
-                        <select value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
+                        <Select label="Highest close so far" value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
                           <option value="start">Since the start</option>
                           <option value="rolling">252 trading days</option>
-                        </select>
+                        </Select>
                       </label>
                     </div>
                   </>
@@ -171,7 +178,7 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
       </SettingsPanel>
 
       {result.ok ? (
-        <Results output={result.output} compact={compact} first={first} last={last} planText={line} note={noteSlot} chart={chartChoice} onChart={setChartChoice} legends={legends} onLegends={(which, s) => setLegends((cur) => ({ ...cur, [which]: s }))} />
+        <Results output={result.output} compact={compact} first={first} last={last} planText={outsideLine ? line : null} note={noteSlot} chart={chartChoice} onChart={setChartChoice} legends={legends} onLegends={(which, s) => setLegends((cur) => ({ ...cur, [which]: s }))} />
       ) : (
         <>
           <p className="problem" role="alert" data-testid="sim-message">
@@ -488,9 +495,11 @@ function Results({
         <h3 className="group-title">Look closer</h3>
       <div className="stack">
         <Disclosure summary="Compare all figures">
-          <div className="scroll-x">
-          <table className="results" data-testid="sim-table">
-            <caption>Results at the end of the data ({output.endDay}), in RMB</caption>
+          <TableBox label="Compare all figures table">
+          <table className="data" data-testid="sim-table">
+            <caption>
+              <span>Results at the end of the data ({output.endDay}), in RMB</span>
+            </caption>
             <thead>
               <tr>
                 <th scope="col">&nbsp;</th>
@@ -506,15 +515,15 @@ function Results({
                 <tr key={row.label}>
                   <th scope="row">{row.label}</th>
                   {STRATEGIES.map((s) => (
-                    <td key={s.key} data-testid={`${s.key}:${row.label}`}>
-                      {row.value(sim[s.key])}
+                    <td key={s.key} data-testid={`${s.key}:${row.label}`} className={lossClass(row.value(sim[s.key]))}>
+                      <Unit text={row.value(sim[s.key])} />
                     </td>
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
-          </div>
+          </TableBox>
         </Disclosure>
 
         <Disclosure summary="Tier signals">
@@ -532,8 +541,8 @@ function Results({
                 {purchases.length === 0 ? (
                   <p>No purchase was executed before the data ended.</p>
                 ) : (
-                  <div className="scroll" tabIndex={0} role="region" aria-label={`${s.name} purchases table`} data-testid={`purchases-table-${s.key}`}>
-                    <table>
+                  <TableBox label={`${s.name} purchases table`} testId={`purchases-table-${s.key}`}>
+                    <table className="data">
                       <thead>
                         <tr>
                           <th scope="col">Date</th>
@@ -547,15 +556,19 @@ function Results({
                         {purchases.map((p, i) => (
                           <tr key={`${p.date}-${p.rmb}-${p.indexLevel}-${i}`}>
                             <td>{p.date}</td>
-                            <td>{formatRmb(p.rmb)}</td>
+                            <td>
+                              <Unit text={formatRmb(p.rmb)} />
+                            </td>
                             <td>{p.rate.toFixed(4)}</td>
                             <td>{p.indexLevel.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                            <td>{formatRmb(p.cashAfterRmb)}</td>
+                            <td>
+                              <Unit text={formatRmb(p.cashAfterRmb)} />
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableBox>
                 )}
               </details>
             )
@@ -601,8 +614,8 @@ function SignalsTable({ output }: { output: SimOutput }) {
   if (signals.length === 0) return <p data-testid="signals-none">No tier was reached in this period, so there are no signals.</p>
   const number = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (
-    <div className="scroll" tabIndex={0} role="region" aria-label="Tier signals table" data-testid="signals-table">
-      <table>
+    <TableBox label="Tier signals table" testId="signals-table">
+      <table className="data">
         <caption className="sr-only">Every day a tier was reached, on the price-only index</caption>
         <thead>
           <tr>
@@ -611,7 +624,7 @@ function SignalsTable({ output }: { output: SimOutput }) {
             <th scope="col">The high so far</th>
             <th scope="col">The close</th>
             <th scope="col">The fall</th>
-            <th scope="col">What happened</th>
+            <th scope="col" className="text">What happened</th>
             <th scope="col">Bought on</th>
             <th scope="col">Spent (RMB)</th>
           </tr>
@@ -626,13 +639,15 @@ function SignalsTable({ output }: { output: SimOutput }) {
               <td>{number(x.high)}</td>
               <td>{number(x.close)}</td>
               <td>{(x.fall * 100).toFixed(1)}%</td>
-              <td>{OUTCOME_TEXT[x.outcome]}</td>
+              <td className="text">{OUTCOME_TEXT[x.outcome]}</td>
               <td>{x.purchaseDate ?? 'none'}</td>
-              <td>{formatRmb(x.rmb)}</td>
+              <td>
+                <Unit text={formatRmb(x.rmb)} />
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </TableBox>
   )
 }

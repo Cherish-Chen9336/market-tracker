@@ -231,6 +231,28 @@ describe.each([
     expect(ratio(v['--ink'], v['--soft'])).toBeGreaterThanOrEqual(4.5)
     expect(ratio(v['--muted'], v['--surface'])).toBeGreaterThanOrEqual(4.5)
   })
+  it('table pieces: header and unit text, losses, the hover row, the line under the header and the first column all read on each ground (T15)', () => {
+    for (const g of ['--surface', '--soft']) {
+      for (const t of ['--ink', '--muted', '--loss']) expect(ratio(v[t], v[g]), `${name} ${t} on ${g} (header, unit, loss, row text)`).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(ratio(v['--line-strong'], v['--surface']), `${name} line under the table header`).toBeGreaterThanOrEqual(3)
+  })
+  it('the one focus ring reaches 3 to 1 on every ground and differs from the unfocused field border; the typed part of a date is readable on its tint (T15)', () => {
+    for (const g of ['--bg', '--surface', '--soft']) expect(ratio(v['--accent'], v[g]), `${name} ring on ${g}`).toBeGreaterThanOrEqual(3)
+    expect(ratio(v['--accent'], v['--line-strong']), `${name} ring against the unfocused border`).toBeGreaterThanOrEqual(1.5)
+    const blend = (rgba: string, ground: string) => {
+      const m = /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/.exec(rgba)!
+      const g = [1, 3, 5].map((i) => parseInt(ground.slice(i, i + 2), 16))
+      return '#' + [0, 1, 2].map((k) => Math.round(+m[4] * +m[k + 1] + (1 - +m[4]) * g[k]).toString(16).padStart(2, '0')).join('')
+    }
+    for (const g of ['--surface', '--soft']) expect(ratio(v['--ink'], blend(v['--accent-soft'], v[g])), `${name} date part on ${g}`).toBeGreaterThanOrEqual(4.5)
+    // Our drop-down (T15 2b): text on the chosen row, on the row the keys are on, and the 3px bar against that row.
+    const strong = blend(v['--accent-soft-strong'], v['--surface'])
+    expect(ratio(v['--ink'], blend(v['--accent-soft'], v['--surface'])), `${name} text on the chosen row`).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(v['--ink'], strong), `${name} text on the chosen row the keys are on`).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(v['--accent'], strong), `${name} bar against the active row`).toBeGreaterThanOrEqual(3)
+    expect(ratio(v['--accent-ink'], v['--accent']), `${name} chosen day in the calendar`).toBeGreaterThanOrEqual(4.5)
+  })
   it('chart lines reach 3 to 1 and chart text 4.5 to 1 on the page colour', () => {
     expect(lum(p.ground)).toBeCloseTo(lum(v['--bg']), 6)
     expect(lum(p.marker)).toBeCloseTo(lum(v['--bg']), 6)

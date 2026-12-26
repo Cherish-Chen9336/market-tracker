@@ -10,7 +10,7 @@ const isWide = () => typeof window === 'undefined' || window.innerWidth >= WIDE_
  * closing on the phone is remembered separately from the screen width, so turning the phone to wide and back keeps it. If a field
  * inside the panel has focus when the screen becomes narrow, the panel stays open (the focused field is never hidden).
  */
-export function SettingsPanel({ brief, children }: { brief: ReactNode; children: ReactNode }) {
+export function SettingsPanel({ brief, children, onOpenChange }: { brief: ReactNode; children: ReactNode; onOpenChange?: (open: boolean) => void }) {
   const [wide, setWide] = useState(isWide)
   const [phoneOpen, setPhoneOpen] = useState(false)
   const box = useRef<HTMLDetailsElement>(null)
@@ -31,6 +31,10 @@ export function SettingsPanel({ brief, children }: { brief: ReactNode; children:
     return () => window.removeEventListener('resize', onResize)
   }, [])
   const open = wide || phoneOpen
+  // The screen is told whether the panel is open, so a line that belongs to the panel is drawn once, in the place that is visible.
+  useEffect(() => {
+    onOpenChange?.(open)
+  }, [open, onOpenChange])
   return (
     <details
       ref={box}
