@@ -227,8 +227,8 @@ button:hover:not(:disabled) { background: var(--soft); }
 .settings-body { padding: 0; }
 .inputs { display: block; margin: 0; }
 .field-row { display: flex; flex-wrap: wrap; gap: var(--s3); }
-.field-row > label { flex: 1 1 190px; max-width: 320px; }
-.inputs label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; min-width: 0; }
+.field-row > label, .field-row > .field { flex: 1 1 190px; max-width: 320px; }
+.inputs .field, .inputs label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; min-width: 0; }
 /* The dip plan: one field with its one-line description and "Edit"; the tier editor opens under it, in place. */
 .dip-field { margin-top: var(--s3); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: var(--s3) var(--s4); background: var(--surface); }
 .dip-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
@@ -239,6 +239,8 @@ button:hover:not(:disabled) { background: var(--soft); }
 .edit-link:hover:not(:disabled) { background: none; text-decoration: underline; }
 .dip-editor { display: flex; flex-direction: column; gap: var(--s3); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); min-width: 0; }
 .dip-editor .segmented { align-self: flex-start; }
+/* On a phone the Edit button drops under the text; its own side padding must not push it in past the text above. */
+@media (max-width: 699px) { .dip-head .edit-link { margin-left: calc(-1 * var(--s2)); } }
 .inputs input, .inputs select { font: inherit; font-weight: normal; padding: 0 var(--s4); min-height: 40px; box-sizing: border-box; width: 100%; max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--pill); background: var(--surface); color: var(--ink); }
 .result-title { font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 @media (min-width: 700px) { .result-title { font-size: 28px; } }
@@ -271,7 +273,7 @@ button:hover:not(:disabled) { background: var(--soft); }
   .settings-panel { background: var(--soft); border-radius: var(--radius); padding: 0 var(--s4); }
   .settings-panel[open] { padding-bottom: var(--s4); }
   /* On a phone the fields fill the card, so the dip plan frame (full width) and the fields line up. */
-  .field-row > label { max-width: none; }
+  .field-row > label, .field-row > .field { max-width: none; }
   .settings-panel > summary { display: block; cursor: pointer; padding: 10px 0; min-height: 44px; }
   .settings-brief { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .settings-brief::after { content: ' \25BE'; }
@@ -288,6 +290,12 @@ button:hover:not(:disabled) { background: var(--soft); }
   /* soft edge shadows that show only while there is more to scroll to (the two covering strips scroll with the content) */
   background-image: linear-gradient(to right, var(--surface), var(--surface)), linear-gradient(to right, var(--surface), var(--surface)), linear-gradient(to right, var(--edge), transparent), linear-gradient(to left, var(--edge), transparent);
   background-position: left center, right center, left center, right center; background-repeat: no-repeat; background-size: 24px 100%, 24px 100%, 10px 100%, 10px 100%; background-attachment: local, local, scroll, scroll; }
+.table-box.tall { max-height: 260px; overflow: auto; }
+/* A tall box keeps its column headings in view while the rows scroll; the first column keeps its place sideways, and the corner cell sits above both. */
+.table-box.tall table.data thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+.table-box.tall table.data thead > tr > :first-child { z-index: 3; }
+.table-box.bare { background: none; border: 0; border-radius: 0; overflow-x: auto; }
+.table-wrap:has(> .table-box.bare) { margin: 0; }
 .scroll-hint { margin: var(--s1) var(--s1) 0; color: var(--muted); font-size: var(--fs-xs); }
 table.data { border-collapse: separate; border-spacing: 0; width: 100%; font-variant-numeric: tabular-nums; }
 /* The caption stays at the left, as wide as the visible box, while the table scrolls under it. */
@@ -383,7 +391,7 @@ input, select { accent-color: var(--accent); }
 /* Every field fills its own box (a native date field on an iPhone otherwise keeps its own width and runs past the card): no native look, a block that fills its column and may shrink,
    a set height (an empty date field collapses on iOS) and left-aligned text. */
 .inputs input, .inputs select, .control > input, .control > select { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: var(--control); box-sizing: border-box; }
-.inputs label, .field-row > label, .inputs .control { min-width: 0; }
+.inputs label, .field-row > label, .field-row > .field, .inputs .field, .inputs .control { min-width: 0; }
 input[type='date'] { text-align: left; }
 input[type='date']::-webkit-date-and-time-value { text-align: left; min-width: 0; margin: 0; }
 input[type='date']::-webkit-datetime-edit { padding: 0; }
@@ -429,11 +437,13 @@ input[type='date']::-webkit-datetime-edit-month-field:focus-within, input[type='
 .cal th { padding: var(--s1) 0; color: var(--muted); font-size: 12px; font-weight: 600; text-align: center; }
 .cal td { padding: 1px; text-align: center; }
 .cal .day { display: grid; place-items: center; width: 100%; aspect-ratio: 1; min-height: 38px; padding: 0; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 50%; }
-.cal .day:hover:not(:disabled) { background: var(--hover); }
+.cal .day:hover:not([aria-disabled='true']) { background: var(--hover); }
 .cal .day.outside-month { color: var(--muted); }
-.cal .day:disabled { color: var(--muted); opacity: 0.5; cursor: default; }
+.cal .day[aria-disabled='true'] { color: var(--muted); opacity: 0.5; cursor: default; }
 .cal .day.today { border-color: var(--line-strong); font-weight: 650; }
-.cal .day[aria-selected='true'] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.cal td[aria-selected='true'] .day { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 700; }
+/* The chosen day is filled with the accent, so an accent ring would vanish into the fill: its one ring is drawn in the text colour, touching the fill (no gap). */
+.cal td[aria-selected='true'] .day:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; }
 .cal-foot { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); padding-top: 10px; border-top: 1px solid var(--line); }
 .cal-foot button { min-height: 34px; padding: 0 var(--s3); font-size: 13px; }
 .cal-range { margin: var(--s2) 0 0; color: var(--muted); font-size: 12px; }
@@ -441,8 +451,9 @@ input[type='date']::-webkit-datetime-edit-month-field:focus-within, input[type='
 
 /* Focus: one ring, one line, no glow and no halo anywhere. A bordered shape (typing field, select, date field, pill button) turns its own 1px border accent and adds
    a 1px accent line just inside it: one solid 2px ring, no grey line, no gap. A shape with no border of its own (tabs, segmented choices, text links, rows) gets a 2px ring. */
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; border-color: var(--accent) !important; }
-summary:focus-visible, a:focus-visible, [tabindex]:focus-visible, .topbar nav button:focus-visible, .segmented button:focus-visible, .edit-link:focus-visible, .details-back:focus-visible, .gl-browse:focus-visible, .date-button:focus-visible, .cal-head button:focus-visible, .cal .day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Buttons that draw no border of their own (tabs, segmented choices, text-style buttons, rows, the calendar's round buttons) take the plain ring below instead. */
+button:not(.topbar nav button, .segmented button, .edit-link, .details-back, .gl-browse, .date-button, .cal-head button, .browse-row, .gl-row):focus-visible, input:focus-visible, select:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; border-color: var(--accent) !important; }
+summary:focus-visible, a:focus-visible, [tabindex]:not(button, input, select):focus-visible, .topbar nav button:focus-visible, .segmented button:focus-visible, .edit-link:focus-visible, .details-back:focus-visible, .gl-browse:focus-visible, .date-button:focus-visible, .cal-head button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A row inside a scrolling list draws its ring inside, so the list's edge never cuts it. */
 .browse-row:focus-visible, .gl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .stack .disclosure > summary:focus-visible { outline-offset: -3px; }

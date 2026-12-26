@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../scripts/types.ts'
@@ -119,7 +120,8 @@ const long = () =>
   })
 
 function checkEveryTable(container: HTMLElement) {
-  const tables = [...container.querySelectorAll('table.data')]
+  // EVERY <table> on the screen is checked (there is no layout table in the app); only the data tables have column headings.
+  const tables = [...container.querySelectorAll('table')]
   expect(tables.length).toBeGreaterThan(0)
   for (const t of tables) {
     const box = t.closest('.table-box')
@@ -127,7 +129,7 @@ function checkEveryTable(container: HTMLElement) {
     expect(box!.getAttribute('tabindex')).toBe('0')
     expect(box!.getAttribute('role')).toBe('region')
     expect((box!.getAttribute('aria-label') ?? '').trim().length).toBeGreaterThan(5)
-    expect(t.querySelector('thead th[scope="col"]'), 'column headings keep their scope').not.toBeNull()
+    if (t.classList.contains('data')) expect(t.querySelector('thead th[scope="col"]'), 'column headings keep their scope').not.toBeNull()
   }
   // the old mixed classes are gone
   expect(container.querySelectorAll('.scroll, .scroll-x')).toHaveLength(0)
@@ -135,6 +137,42 @@ function checkEveryTable(container: HTMLElement) {
 }
 
 describe('every data table sits in the one scroll box', () => {
+  it('on the heatmap: the Price change by period table of the details panel', () => {
+    const heat = JSON.parse(readFileSync('tests/fixtures/sample-heatmap.json', 'utf8')) as Snapshot
+    const { container } = render(<App snapshot={heat} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Search or browse' }))
+    fireEvent.click(document.querySelector('.browse-row')!) // choosing a company opens its details
+    const tables = container.querySelectorAll('table')
+    expect(tables.length).toBeGreaterThan(0)
+    for (const t of tables) {
+      const box = t.closest('.table-box')
+      expect(box, t.querySelector('caption')?.textContent ?? 'a table').not.toBeNull()
+      expect(box!.getAttribute('tabindex')).toBe('0')
+      expect(box!.getAttribute('role')).toBe('region')
+      expect(box!.getAttribute('aria-label')).toBe('Price change by period table')
+    }
+  })
+
+  it('the long lists are bounded (tall) with headings kept in view; the wide-but-short tables are not', async () => {
+    const snap: Snapshot = long()
+    const { container } = render(<App snapshot={snap} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Simulator' }))
+    fireEvent.change(screen.getByLabelText('Start date'), { target: { value: '2017-01-02' } })
+    for (const name of ['Compare all figures', 'Tier signals', 'Purchases']) fireEvent.click(screen.getByText(name, { selector: 'summary' }))
+    fireEvent.click(screen.getByText('Other start dates', { selector: 'summary' }))
+    await screen.findByTestId('windows-summary')
+    const tall = [...container.querySelectorAll('.table-box.tall')].map((b) => b.getAttribute('aria-label'))
+    expect(tall).toEqual(expect.arrayContaining(['Tier signals table', 'Lump sum purchases table', 'Dollar-cost averaging purchases table', 'Buying dips purchases table', 'Every window table']))
+    expect(container.querySelector('.table-box.tall [aria-label="Compare all figures table"]')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Compare all figures table' }).classList.contains('tall')).toBe(false)
+    // the style sheet: 260px like the old list, sticky column headings, sticky first column, the corner above both
+    const css = readFileSync('src/style.css', 'utf8')
+    expect(css).toMatch(/\.table-box\.tall \{[^}]*max-height: 260px;[^}]*overflow: auto/)
+    expect(css).toMatch(/\.table-box\.tall table\.data thead th \{[^}]*position: sticky;[^}]*top: 0/)
+    expect(css).toMatch(/table\.data thead > tr > :first-child, table\.data tbody > tr > :first-child \{[^}]*position: sticky;[^}]*left: 0/)
+    expect(css).toMatch(/\.table-box\.tall table\.data thead > tr > :first-child \{[^}]*z-index: 3/)
+  })
+
   it('on the simulator: Compare all figures, Tier signals, Purchases, the nine plans, the windows summary and Every window', async () => {
     const snap: Snapshot = long()
     const { container } = render(<App snapshot={snap} />)

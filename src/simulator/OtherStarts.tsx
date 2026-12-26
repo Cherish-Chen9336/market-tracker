@@ -166,7 +166,7 @@ function WindowsBody({ view, output, note, selected, onLegendChange }: { view: W
         .
       </p>
 
-      <TableBox label="Every window table" testId="windows-table">
+      <TableBox tall label="Every window table" testId="windows-table">
         <table className="data">
           <caption className="sr-only">Every window: start, end and final value of each strategy, in RMB</caption>
           <thead>

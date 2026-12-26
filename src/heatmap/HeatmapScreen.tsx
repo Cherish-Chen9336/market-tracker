@@ -5,6 +5,7 @@ import type { Snapshot, SnapshotCompany } from '../../scripts/types.ts'
 import { indexPriceChange } from '../calc/indexChange.ts'
 import { OUT_OF_DATE_TEXT, formatDayWithWeekday, maybeOutOfDate } from '../format.ts'
 import { Disclosure } from '../ui/Disclosure.tsx'
+import { TableBox } from '../ui/TableBox.tsx'
 import { Segmented } from '../ui/Segmented.tsx'
 import { COLOUR_SCALE, NO_DATA_COLOUR, colourFor, mapTitle, signedPercent } from './colors.ts'
 import { HeatmapChart } from './HeatmapChart.tsx'
@@ -193,7 +194,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
         </div>
         <div className="toolbar" ref={toolbarRef}>
           <Segmented className="periods" label="Period" options={PERIOD_KEYS.map((p) => ({ value: p, label: p }))} value={period} onChange={setPeriod} />
-          <label className="sector-pick">
+          <div className="sector-pick">
             <Select label="Sector" value={zoom ?? ''} onChange={(e) => setZoom(e.target.value === '' ? null : e.target.value)}>
               <option value="">All sectors</option>
               {sectors.map((s) => (
@@ -202,7 +203,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
                 </option>
               ))}
             </Select>
-          </label>
+          </div>
           <SearchOrBrowse
             companies={snapshot.companies}
             period={period}
@@ -240,6 +241,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
                   {PERIOD_WORDS[period]} price change to the close of {formatDayWithWeekday(snapshot.marketDay)}
                 </span>
               </p>
+              <TableBox bare label="Price change by period table">
               <table className="details-table">
                 <caption className="sr-only">Price change by period</caption>
                 <tbody>
@@ -257,6 +259,7 @@ export function HeatmapScreen({ snapshot, noteSlot = null }: { snapshot: Snapsho
                   })}
                 </tbody>
               </table>
+              </TableBox>
               {selected && (
                 <button type="button" className="details-back" onClick={back}>
                   ‹ Back to largest gains and losses

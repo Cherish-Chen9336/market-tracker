@@ -20,7 +20,7 @@ describe('one focus ring', () => {
 
   it('draws a field focus as its own border turning accent plus one 1px accent line just inside it (2px in all): no grey line, no gap', () => {
     const r = forFields[0]
-    expect(r.selector).toMatch(/button:focus-visible/) // the pill buttons use the same look
+    expect(r.selector).toMatch(/button:not\([^)]*\):focus-visible/) // the pill buttons use the same look; borderless buttons opt out
     expect(r.body).toMatch(/outline:\s*1px solid var\(--accent\)/)
     expect(r.body).toMatch(/outline-offset:\s*-1px/)
     // the border colour wins over every field's own border rule, whatever order they come in
@@ -36,6 +36,23 @@ describe('one focus ring', () => {
     for (const r of plain) expect(r.body).toMatch(/outline:\s*2px solid var\(--accent\)/)
     // the rule comes after the field rule, so for these shapes it wins
     expect(Math.max(...forFields.map((f) => f.order))).toBeLessThan(Math.min(...plain.map((p) => p.order)))
+  })
+
+  it('no element can get both the accent-border ring and the plain ring with a gap (the two together would be a double ring)', () => {
+    const bordered = forFields[0]
+    const optedOut = (/button:not\(([^)]*)\)/.exec(bordered.selector)?.[1] ?? '').split(',').map((x) => x.trim())
+    const plain = focusRules.filter((r) => /outline-offset:\s*[1-9]/.test(r.body))
+    expect(plain.length).toBeGreaterThan(0)
+    for (const r of plain) {
+      for (const part of r.selector.split(/,(?![^(]*\))/).map((x) => x.trim().replace(/:focus-visible$/, ''))) {
+        if (/^(summary|a|\.details-who)$/.test(part)) continue // a link, a summary and a heading: never given the bordered look
+        if (part === '[tabindex]:not(button, input, select)') continue // buttons and fields are left to the other rule
+        expect(optedOut, `${part} has the plain ring with a gap, so the bordered rule must leave it out`).toContain(part)
+      }
+    }
+    // the plain ring is never offered to a bordered round day or pill of the calendar
+    expect(optedOut).not.toContain('.cal .day')
+    expect(plain.map((r) => r.selector).join(' ')).not.toMatch(/\.cal \.day/)
   })
 
   it('tints the part of the date being typed with the accent tint, not the system blue', () => {

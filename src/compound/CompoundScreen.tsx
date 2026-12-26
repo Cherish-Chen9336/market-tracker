@@ -107,7 +107,7 @@ export function CompoundScreen({ noteSlot = null }: { noteSlot?: ReactNode }) {
                   </div>
                 }
               >
-                <TableBox label="Year by year table">
+                <TableBox tall label="Year by year table">
                   <table className="data" data-testid="compound-years">
                     <thead>
                       <tr>

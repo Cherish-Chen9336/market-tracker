@@ -6,7 +6,7 @@ import { formatDay, formatPct, formatPctSigned, formatRmb, formatRmbSigned, form
 import { Card } from '../ui/Card.tsx'
 import { lossClass, Money, Unit } from '../ui/Money.tsx'
 import { TableBox } from '../ui/TableBox.tsx'
-import { DateInput, Select } from '../ui/Controls.tsx'
+import { DateInput, Field, Select } from '../ui/Controls.tsx'
 import { Disclosure, LazyDisclosure } from '../ui/Disclosure.tsx'
 import { SettingsPanel, WIDE_FROM } from '../ui/SettingsPanel.tsx'
 import { useCompact } from '../ui/useCompact.ts'
@@ -81,28 +81,31 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
               Amount (RMB)
               <input type="text" inputMode="decimal" value={input.amount} onChange={(e) => set('amount', e.target.value)} />
             </label>
-            <label>
-              Start date
-              <DateInput label="Start date" value={input.start} min={first} max={last} onChange={(e) => set('start', e.target.value)} />
-            </label>
-            <label>
-              Index
-              <Select label="Index" value={input.mode} onChange={(e) => set('mode', e.target.value as IndexMode)}>
-                {INDEX_MODES.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <label>
-              Spread the purchases over
-              <Select label="Spread the purchases over" value={input.dcaWindow} onChange={(e) => set('dcaWindow', e.target.value as DcaWindow)}>
-                <option value="whole">the whole period (one a month)</option>
-                <option value="12">12 months</option>
-                <option value="36">36 months</option>
-              </Select>
-            </label>
+            <Field label="Start date">
+              {(id) => (
+                <DateInput id={id} label="Start date" value={input.start} min={first} max={last} onChange={(e) => set('start', e.target.value)} />
+              )}
+            </Field>
+            <Field label="Index">
+              {(id) => (
+                <Select id={id} label="Index" value={input.mode} onChange={(e) => set('mode', e.target.value as IndexMode)}>
+                  {INDEX_MODES.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Spread the purchases over">
+              {(id) => (
+                <Select id={id} label="Spread the purchases over" value={input.dcaWindow} onChange={(e) => set('dcaWindow', e.target.value as DcaWindow)}>
+                  <option value="whole">the whole period (one a month)</option>
+                  <option value="12">12 months</option>
+                  <option value="36">36 months</option>
+                </Select>
+              )}
+            </Field>
           </div>
           <div className="dip-field" role="group" aria-label="Buying dips">
             <div className="dip-head">
@@ -154,20 +157,22 @@ export function SimulatorScreen({ snapshot, noteSlot = null }: { snapshot: Snaps
                         Bought on the start day (%)
                         <input type="text" inputMode="numeric" value={input.startPercent ?? ''} onChange={(e) => set('startPercent', e.target.value)} />
                       </label>
-                      <label>
-                        After a new high
-                        <Select label="After a new high" value={input.afterNewHigh ?? 'again'} onChange={(e) => set('afterNewHigh', e.target.value as AfterNewHigh)}>
-                          <option value="again">Buy again</option>
-                          <option value="once">Buy once</option>
-                        </Select>
-                      </label>
-                      <label>
-                        Highest close so far
-                        <Select label="Highest close so far" value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
-                          <option value="start">Since the start</option>
-                          <option value="rolling">252 trading days</option>
-                        </Select>
-                      </label>
+                      <Field label="After a new high">
+                        {(id) => (
+                          <Select id={id} label="After a new high" value={input.afterNewHigh ?? 'again'} onChange={(e) => set('afterNewHigh', e.target.value as AfterNewHigh)}>
+                            <option value="again">Buy again</option>
+                            <option value="once">Buy once</option>
+                          </Select>
+                        )}
+                      </Field>
+                      <Field label="Highest close so far">
+                        {(id) => (
+                          <Select id={id} label="Highest close so far" value={input.high ?? 'start'} onChange={(e) => set('high', e.target.value as HighKind)}>
+                            <option value="start">Since the start</option>
+                            <option value="rolling">252 trading days</option>
+                          </Select>
+                        )}
+                      </Field>
                     </div>
                   </>
                 )}
@@ -541,7 +546,7 @@ function Results({
                 {purchases.length === 0 ? (
                   <p>No purchase was executed before the data ended.</p>
                 ) : (
-                  <TableBox label={`${s.name} purchases table`} testId={`purchases-table-${s.key}`}>
+                  <TableBox tall label={`${s.name} purchases table`} testId={`purchases-table-${s.key}`}>
                     <table className="data">
                       <thead>
                         <tr>
@@ -614,7 +619,7 @@ function SignalsTable({ output }: { output: SimOutput }) {
   if (signals.length === 0) return <p data-testid="signals-none">No tier was reached in this period, so there are no signals.</p>
   const number = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (
-    <TableBox label="Tier signals table" testId="signals-table">
+    <TableBox tall label="Tier signals table" testId="signals-table">
       <table className="data">
         <caption className="sr-only">Every day a tier was reached, on the price-only index</caption>
         <thead>

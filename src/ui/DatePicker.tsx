@@ -5,10 +5,14 @@ import { usePopup } from './usePopup.ts'
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const SHORT = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
-const ISO = /^\d{4}-\d{2}-\d{2}$/
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`
+/** Today on the calendar on the wall (local time), as year-month-day. */
+const localToday = () => {
+  const n = new Date()
+  return iso(n.getFullYear(), n.getMonth() + 1, n.getDate())
+}
 /** A real calendar day written year-month-day, or null. */
 export function parseDay(text: string): { y: number; m: number; d: number } | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
@@ -38,14 +42,17 @@ const weekday = (s: string) => {
 }
 
 /**
- * A date field for computers: a typing field (year-month-day) with a calendar button that opens a calendar. Typing works as before and the same engine messages appear
- * (anything that is not year-month-day counts as "no date", exactly as a browser date field reports it; a real day outside the data is passed on and the engine says so).
+ * A date field for computers: a typing field (year-month-day) with a calendar button that opens a calendar. Typing works as before and the same engine messages appear.
+ * Like a browser date field, anything that is not a real calendar day written year-month-day (a wrong shape, or a day that does not exist such as 2023-02-29) counts as
+ * "no date": the typed text stays visible, the field is marked invalid, and the value reported is '' (the engine then says "Enter a start date.").
+ * A real day outside the data is passed on and the engine says so.
  * Days outside min and max are greyed and cannot be chosen in the calendar; weekends can (the engine moves the start to the next trading day, as before).
  * Calendar keys: arrows move a day or a week, Home and End go to the start and end of the week, Page Up and Page Down change the month (with Shift, the year),
  * Enter chooses, Escape closes and puts focus back on the calendar button. Reports like a browser input: `onChange({ target: { value } })`.
  */
-export function DatePicker({ value, min, max, onChange, label }: { value: string; min?: string; max?: string; onChange: (e: { target: { value: string } }) => void; label: string }) {
-  const id = useId()
+export function DatePicker({ value, min, max, onChange, label, id: given, labelled = false }: { value: string; min?: string; max?: string; onChange: (e: { target: { value: string } }) => void; label: string; id?: string; labelled?: boolean }) {
+  const own = useId()
+  const id = given ?? own
   const root = useRef<HTMLSpanElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -56,6 +63,7 @@ export function DatePicker({ value, min, max, onChange, label }: { value: string
   const [open, setOpen] = useState(false)
   const [focusDay, setFocusDay] = useState('')
   const wantFocus = useRef(false)
+  const pressing = useRef(false)
   const style = usePopup(root, popup, root, open, () => setOpen(false))
 
   // A value changed from outside (not by this field's own typing) replaces what is shown.
@@ -74,12 +82,12 @@ export function DatePicker({ value, min, max, onChange, label }: { value: string
   }
   const type = (text: string) => {
     setDraft(text)
-    emit(ISO.test(text.trim()) ? text.trim() : '')
+    emit(parseDay(text.trim()) ? text.trim() : '')
   }
-  const invalid = draft.trim() !== '' && !ISO.test(draft.trim())
+  const invalid = draft.trim() !== '' && !parseDay(draft.trim())
 
   const openCalendar = () => {
-    const start = parseDay(value) ? clamp(value) : clamp(max ?? fromDate(new Date()))
+    const start = parseDay(value) ? clamp(value) : clamp(max ?? localToday())
     setFocusDay(start)
     wantFocus.current = true
     setOpen(true)
@@ -124,7 +132,7 @@ export function DatePicker({ value, min, max, onChange, label }: { value: string
   }
 
   const p = focusDay ? parseDay(focusDay) : null
-  const today = fromDate(new Date())
+  const today = localToday() // the local calendar day; movement uses UTC arithmetic on plain dates, which has no time zone
   const rows: { date: string; day: number; inMonth: boolean }[][] = []
   if (open && p) {
     const lead = weekday(iso(p.y, p.m, 1))
@@ -140,16 +148,40 @@ export function DatePicker({ value, min, max, onChange, label }: { value: string
   }
   const monthStart = p ? iso(p.y, p.m, 1) : ''
   const monthEnd = p ? addDays(addMonths(monthStart, 1), -1) : ''
-  const chosen = ISO.test(draft.trim()) ? draft.trim() : ''
+  const chosen = parseDay(draft.trim()) ? draft.trim() : ''
 
   return (
-    <span className="control date-control" ref={root}>
+    <span
+      className="control date-control"
+      ref={root}
+      data-ctl={id}
+      onKeyDown={(e) => {
+        // Escape anywhere in the picker (typing field, calendar button, calendar) closes the calendar; it goes no further, so a panel around the picker stays open.
+        if (e.key === 'Escape' && open) {
+          e.preventDefault()
+          e.stopPropagation()
+          const inside = popup.current?.contains(document.activeElement) ?? false
+          closeCalendar(inside)
+        }
+      }}
+      onBlur={(e) => {
+        // Focus leaving the whole picker (Tab or Shift+Tab out of the calendar, the typing field or the button) closes the calendar.
+        // Focus going from inside the calendar to anything outside it (Shift+Tab back to the button included) closes it, except for a press on the button itself,
+        // whose own click then closes it: otherwise the calendar would close here and open again there.
+        const to = e.relatedTarget
+        if (!open || !(to instanceof Node) || pressing.current) return
+        const fromCalendar = popup.current?.contains(e.target as Node) ?? false
+        if (!root.current?.contains(to) || (fromCalendar && !popup.current?.contains(to))) setOpen(false)
+      }}
+    >
       <input
+        id={id}
         ref={field}
         type="text"
         inputMode="numeric"
         autoComplete="off"
         placeholder="YYYY-MM-DD"
+        aria-label={labelled ? undefined : label}
         value={draft}
         aria-invalid={invalid || undefined}
         aria-describedby={`${id}-hint`}
@@ -161,7 +193,17 @@ export function DatePicker({ value, min, max, onChange, label }: { value: string
           }
         }}
       />
-      <button type="button" ref={button} className="date-button" aria-label={`Choose ${label.toLowerCase()} from a calendar`} aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? closeCalendar(false) : openCalendar())}>
+      <button type="button" ref={button} className="date-button" aria-label={`Choose ${label.toLowerCase()} from a calendar`} aria-haspopup="dialog" aria-expanded={open}
+        onMouseDown={() => {
+          pressing.current = true
+          window.setTimeout(() => (pressing.current = false), 400)
+        }}
+        onClick={() => {
+          pressing.current = false
+          if (open) closeCalendar(false)
+          else openCalendar()
+        }}
+      >
         <CalendarIcon className="date-button-icon" />
       </button>
       <span id={`${id}-hint`} className={invalid ? 'field-hint' : 'sr-only'}>
@@ -175,31 +217,22 @@ export function DatePicker({ value, min, max, onChange, label }: { value: string
           ref={popup}
           style={style}
           onClick={(e) => e.preventDefault()}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              closeCalendar(true)
-            }
-          }}
-          onBlur={(e) => {
-            // Focus moving out of the calendar (Tab) closes it; focus going to the calendar button is its own click.
-            if (e.relatedTarget instanceof Node && !popup.current?.contains(e.relatedTarget) && e.relatedTarget !== button.current) setOpen(false)
-          }}
+          onMouseDown={(e) => e.preventDefault()} // a press on a greyed day or the title keeps focus where it is (on the days), and nothing closes
         >
           <div className="cal-head">
-            <button type="button" aria-label="Previous year" disabled={!!min && addDays(addMonths(monthStart, -11), -1) < min} onClick={() => setFocusDay(clamp(addMonths(focusDay, -12)))}>
+            <button type="button" aria-label="Previous year" disabled={!!min && addDays(addMonths(monthStart, -11), -1) < min} onClick={() => go(addMonths(focusDay, -12))}>
               «
             </button>
-            <button type="button" aria-label="Previous month" disabled={!!min && monthStart <= min} onClick={() => setFocusDay(clamp(addMonths(focusDay, -1)))}>
+            <button type="button" aria-label="Previous month" disabled={!!min && monthStart <= min} onClick={() => go(addMonths(focusDay, -1))}>
               ‹
             </button>
             <div className="cal-title" id={`${id}-title`} aria-live="polite">
               {MONTHS[p.m - 1]} {p.y}
             </div>
-            <button type="button" aria-label="Next month" disabled={!!max && monthEnd >= max} onClick={() => setFocusDay(clamp(addMonths(focusDay, 1)))}>
+            <button type="button" aria-label="Next month" disabled={!!max && monthEnd >= max} onClick={() => go(addMonths(focusDay, 1))}>
               ›
             </button>
-            <button type="button" aria-label="Next year" disabled={!!max && addMonths(monthStart, 12) > max} onClick={() => setFocusDay(clamp(addMonths(focusDay, 12)))}>
+            <button type="button" aria-label="Next year" disabled={!!max && addMonths(monthStart, 12) > max} onClick={() => go(addMonths(focusDay, 12))}>
               »
             </button>
           </div>
@@ -219,16 +252,16 @@ export function DatePicker({ value, min, max, onChange, label }: { value: string
                   {row.map((cell, c) => {
                     const off = !inRange(cell.date)
                     return (
-                      <td key={cell.date} role="gridcell">
+                      <td key={cell.date} role="gridcell" aria-selected={cell.date === chosen}>
                         <button
                           type="button"
                           className={`day${cell.inMonth ? '' : ' outside-month'}${cell.date === today ? ' today' : ''}`}
                           data-day={cell.date}
                           tabIndex={cell.date === focusDay ? 0 : -1}
-                          disabled={off}
-                          aria-selected={cell.date === chosen}
+                          aria-disabled={off || undefined}
+                          aria-current={cell.date === today ? 'date' : undefined}
                           aria-label={`${cell.day} ${MONTHS[parseDay(cell.date)!.m - 1]} ${parseDay(cell.date)!.y}, ${WEEKDAYS[c]}${off ? ', not in the data' : ''}${cell.date === today ? ', today' : ''}`}
-                          onClick={() => pick(cell.date)}
+                          onClick={() => !off && pick(cell.date)}
                         >
                           {cell.day}
                         </button>
