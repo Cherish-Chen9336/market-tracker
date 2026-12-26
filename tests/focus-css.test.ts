@@ -56,7 +56,7 @@ describe('one focus ring', () => {
   })
 
   it('tints the part of the date being typed with the accent tint, not the system blue', () => {
-    const parts = rules.filter((r) => /datetime-edit-(month|day|year)-field/.test(r.selector))
+    const parts = rules.filter((r) => /datetime-edit-(month|day|year)-field:focus-within/.test(r.selector))
     expect(parts).toHaveLength(1)
     expect(parts[0].selector.match(/:focus-within/g)).toHaveLength(3)
     expect(parts[0].body).toMatch(/background-color:\s*var\(--accent-soft\)/)
@@ -66,6 +66,37 @@ describe('one focus ring', () => {
     expect(rules.some((r) => /^input, select$/.test(r.selector) && /accent-color:\s*var\(--accent\)/.test(r.body))).toBe(true)
     expect(css).toMatch(/color-scheme:\s*light/)
     expect(css).toMatch(/color-scheme:\s*dark/)
+  })
+})
+
+describe('the native date field is centred and as tall as the others (iPhone)', () => {
+  const body = (sel: string) => rules.filter((r) => r.selector.split(',').map((x) => x.trim()).includes(sel)).map((r) => r.body).join(';')
+  it('has the fixed field height, no vertical padding and a centring row', () => {
+    const b = body("input[type='date']")
+    expect(b).toMatch(/(^|;)\s*height:\s*var\(--control\)/)
+    expect(b).toMatch(/display:\s*flex/)
+    expect(b).toMatch(/align-items:\s*center/)
+    expect(b).toMatch(/padding-top:\s*0/)
+    expect(b).toMatch(/padding-bottom:\s*0/)
+  })
+  it('gives the inner value and edit boxes no height, margin, padding or line height of their own, and centres them', () => {
+    for (const part of ['date-and-time-value', 'datetime-edit']) {
+      const b = body(`input[type='date']::-webkit-${part}`)
+      expect(b, part).toMatch(/display:\s*flex/)
+      expect(b, part).toMatch(/align-items:\s*center/)
+      expect(b, part).toMatch(/margin:\s*0/)
+      expect(b, part).toMatch(/padding:\s*0/)
+      expect(b, part).toMatch(/line-height:\s*normal/)
+    }
+    const v = body("input[type='date']::-webkit-date-and-time-value")
+    expect(v).toMatch(/min-height:\s*0/)
+    expect(v).toMatch(/height:\s*100%/)
+    expect(body("input[type='date']::-webkit-datetime-edit-fields-wrapper")).toMatch(/padding:\s*0/)
+  })
+  it('keeps the width fix and leaves other fields\' heights alone', () => {
+    expect(body("input[type='date']")).not.toMatch(/(^|;)\s*width:/) // width stays with the shared "fills its own box" rule
+    expect(css).toMatch(/\.inputs input, \.inputs select, \.control > input, \.control > select \{[^}]*width: 100%;[^}]*min-width: 0;[^}]*max-width: 100%/)
+    expect(rules.some((r) => /\.inputs input, \.inputs select, \.control > input, \.control > select$/.test(r.selector) && /(^|;)\s*height:/.test(r.body))).toBe(false)
   })
 })
 

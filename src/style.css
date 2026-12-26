@@ -393,8 +393,14 @@ input, select { accent-color: var(--accent); }
 .inputs input, .inputs select, .control > input, .control > select { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: var(--control); box-sizing: border-box; }
 .inputs label, .field-row > label, .field-row > .field, .inputs .field, .inputs .control { min-width: 0; }
 input[type='date'] { text-align: left; }
-input[type='date']::-webkit-date-and-time-value { text-align: left; min-width: 0; margin: 0; }
-input[type='date']::-webkit-datetime-edit { padding: 0; }
+/* A date field on an iPhone ignores the input's own padding and line height and gives its inner value box a height and margin of its own, which left the date in the upper part
+   of a taller field. So the date field (only it) has the same fixed height as the others, no vertical padding, and is a centring row; the inner parts have no height, margin, padding or
+   line height of their own and are centred too. */
+input[type='date'] { height: var(--control); display: flex; align-items: center; padding-top: 0; padding-bottom: 0; line-height: normal; }
+input[type='date']::-webkit-date-and-time-value { display: flex; align-items: center; text-align: left; min-width: 0; min-height: 0; height: 100%; margin: 0; padding: 0; line-height: normal; }
+input[type='date']::-webkit-datetime-edit { display: flex; align-items: center; padding: 0; margin: 0; line-height: normal; }
+input[type='date']::-webkit-datetime-edit-fields-wrapper { display: flex; align-items: center; padding: 0; }
+input[type='date']::-webkit-datetime-edit-text, input[type='date']::-webkit-datetime-edit-day-field, input[type='date']::-webkit-datetime-edit-month-field, input[type='date']::-webkit-datetime-edit-year-field { padding-top: 0; padding-bottom: 0; }
 /* Our calendar icon replaces the browser's where the browser has a clickable one (the browser's stays as an invisible click target and keeps its own focus ring);
    elsewhere (Firefox, a phone) the browser's own icon or picker shows and ours is not drawn. */
 .date-icon { display: none; right: 15px; }
