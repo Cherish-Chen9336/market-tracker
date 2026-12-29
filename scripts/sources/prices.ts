@@ -29,8 +29,13 @@ export function yahooSymbol(ticker: string): string {
   return ticker.replace(/\./g, '-')
 }
 
-function toDate(timestamp: number, gmtoffset: number): IsoDate {
-  return new Date((timestamp + gmtoffset) * 1000).toISOString().slice(0, 10)
+/** Null when the stamp does not give a plain YYYY-MM-DD date (for example, one sent in milliseconds). */
+function toDate(timestamp: number, gmtoffset: number): IsoDate | null {
+  const moment = new Date((timestamp + gmtoffset) * 1000)
+  if (Number.isNaN(moment.getTime())) return null
+  // A year outside four digits is written "+058947-07-..", which would sort before every real date.
+  const date = moment.toISOString().slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null
 }
 
 /**
@@ -47,9 +52,14 @@ export function parseChart(json: unknown, symbol: string): PriceSeries {
     | undefined
   if (!result) throw new Error(`${symbol}: the price answer has no result.`)
   const timestamps = result.timestamp
-  if (!timestamps) return { symbol, rows: [], droppedRows: 0, lastBarDate: null }
+  const givenCloses = result.indicators?.quote?.[0]?.close
+  if (!timestamps) {
+    // Prices without their days are damage; neither is the feed's "no data".
+    if (givenCloses?.length) throw new Error(`${symbol}: dates and prices do not line up.`)
+    return { symbol, rows: [], droppedRows: 0, lastBarDate: null }
+  }
   // No close array at all is read as every bar having an empty close, so the dates are still seen.
-  const closes = result.indicators?.quote?.[0]?.close ?? timestamps.map(() => null)
+  const closes = givenCloses ?? timestamps.map(() => null)
   if (timestamps.length !== closes.length) throw new Error(`${symbol}: dates and prices do not line up.`)
   const gmtoffset = result.meta?.gmtoffset ?? 0
   // Every bar's date is checked on its own, whatever its close is: a future-dated bar with an
