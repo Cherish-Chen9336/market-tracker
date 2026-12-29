@@ -47,12 +47,18 @@ export function parseChart(json: unknown, symbol: string): PriceSeries {
   const chart = (json as { chart?: { result?: unknown[] | null; error?: { description?: string } | null } } | null)?.chart
   if (!chart) throw new Error(`${symbol}: the price answer has no "chart" part.`)
   if (chart.error) throw new Error(`${symbol}: the feed reported an error: ${chart.error.description ?? 'unknown'}.`)
+  // One symbol, one block. A second block would go unread, so it is damage, however good the first one is.
+  if (chart.result != null && !Array.isArray(chart.result)) throw new Error(`${symbol}: the result is not a list.`)
+  if (chart.result && chart.result.length > 1) throw new Error(`${symbol}: the price answer has more than one result.`)
   const result = chart.result?.[0] as
     | { meta?: { gmtoffset?: number }; timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[] }[] } }
     | undefined
   if (!result) throw new Error(`${symbol}: the price answer has no result.`)
   const timestamps = result.timestamp
   const givenCloses = result.indicators?.quote?.[0]?.close
+  // Something that only looks like a list (it has a "length", or a "0") must not be read as one, or as empty.
+  if (timestamps != null && !Array.isArray(timestamps)) throw new Error(`${symbol}: the day list is not a list.`)
+  if (givenCloses != null && !Array.isArray(givenCloses)) throw new Error(`${symbol}: the price list is not a list.`)
   if (!timestamps) {
     // Prices without their days are damage; neither is the feed's "no data".
     if (givenCloses?.length) throw new Error(`${symbol}: dates and prices do not line up.`)
@@ -127,22 +133,31 @@ export class DamagedAnswerError extends Error {
   }
 }
 
-/** The days named by every stamp that is a number, read as `parseChart` reads them (seconds, the chart's own offset). */
+/**
+ * The days named by every stamp that is a number, in every result block, read as `parseChart`
+ * reads them (seconds, the block's own offset). A damaged answer may be laid out any way, so a
+ * `result` or `timestamp` that is not a list is searched too.
+ */
 function stampDays(json: unknown): { latestDay: IsoDate | null; afterYear9999: boolean } {
-  const result = (json as { chart?: { result?: { meta?: { gmtoffset?: unknown }; timestamp?: unknown }[] } } | null | undefined)?.chart?.result?.[0]
-  const given = result?.timestamp
-  const stamps: unknown[] = Array.isArray(given) ? given : given !== null && typeof given === 'object' ? Object.values(given) : [given]
-  const offset = result?.meta?.gmtoffset
-  const gmtoffset = typeof offset === 'number' && Number.isFinite(offset) ? offset : 0
+  type Block = { meta?: { gmtoffset?: unknown }; timestamp?: unknown } | null | undefined
+  const result: unknown = (json as { chart?: { result?: unknown } } | null | undefined)?.chart?.result
+  // A `result` that is not a list may be one block itself, or hold blocks under keys.
+  const blocks = (Array.isArray(result) ? result : result !== null && typeof result === 'object' ? [result, ...Object.values(result)] : []) as Block[]
   let latestDay: IsoDate | null = null
   let afterYear9999 = false
-  for (const stamp of stamps) {
-    if (typeof stamp !== 'number') continue
-    const date = toDate(stamp, gmtoffset)
-    if (date === null) {
-      // Too large to be a date: in the future if positive, plain damage if negative.
-      if (stamp > 0) afterYear9999 = true
-    } else if (latestDay === null || date > latestDay) latestDay = date
+  for (const block of blocks) {
+    const given = block?.timestamp
+    const stamps: unknown[] = Array.isArray(given) ? given : given !== null && typeof given === 'object' ? Object.values(given) : [given]
+    const offset = block?.meta?.gmtoffset
+    const gmtoffset = typeof offset === 'number' && Number.isFinite(offset) ? offset : 0
+    for (const stamp of stamps) {
+      if (typeof stamp !== 'number') continue
+      const date = toDate(stamp, gmtoffset)
+      if (date === null) {
+        // Too large to be a date: in the future if positive, plain damage if negative.
+        if (stamp > 0) afterYear9999 = true
+      } else if (latestDay === null || date > latestDay) latestDay = date
+    }
   }
   return { latestDay, afterYear9999 }
 }
