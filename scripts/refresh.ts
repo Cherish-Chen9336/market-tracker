@@ -1,8 +1,8 @@
 import path from 'node:path'
-import { assemble, formatReport, expectedMarketDay, isCompanyHolding, lastCompleteDay, type Downloads } from './assemble.ts'
+import { assemble, formatReport, expectedMarketDay, isCompanyHolding, lastCompleteDay, publishingReport, PUBLISHING_LINE, settledReport, type Downloads } from './assemble.ts'
 import { NotFoundError, PoliteClient, RefusedError } from './lib/http.ts'
 import { addDays, FX_LEAD_DAYS, historyStart } from './periods.ts'
-import { removeLeftovers, readSnapshot, realFiles, saveReport, stageSnapshot, type FileOps } from './snapshot-io.ts'
+import { removeLeftovers, readReport, readSnapshot, readSnapshotStrictly, realFiles, saveReport, stageSnapshot, type FileOps } from './snapshot-io.ts'
 import { fetchCompanies } from './sources/companies.ts'
 import { fetchRates } from './sources/fx.ts'
 import { fetchPrices, INDEX_PRICE_SYMBOL, INDEX_TOTAL_RETURN_SYMBOL, yahooSymbol, type PriceSeries } from './sources/prices.ts'
@@ -24,12 +24,28 @@ export interface RefreshResult {
   report: Report | null
 }
 
+/** A run killed around publishing leaves a report that does not yet say what happened: say it now. */
+async function settleReport(files: FileOps, dir: string): Promise<void> {
+  const text = await readReport(files, dir)
+  if (text?.split('\n')[0] !== PUBLISHING_LINE) return
+  await saveReport(files, dir, settledReport(text, await readSnapshotStrictly(files, dir)))
+}
+
 /** Download everything, check it, and save a snapshot only if every gate passes. */
 export async function runRefresh(options: RefreshOptions): Promise<RefreshResult> {
   const { client, dataDir } = options
   const files = options.files ?? realFiles
   const log = options.log ?? (() => {})
   const now = options.now ?? new Date()
+
+  // Before anything else, the skip below included.
+  try {
+    await settleReport(files, dataDir)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    const text = `STOPPED: the report of an interrupted refresh could not be brought up to date (${reason}). Nothing was downloaded or changed.`
+    return { outcome: 'stopped', text, report: null }
+  }
 
   await removeLeftovers(files, dataDir)
 
@@ -85,15 +101,24 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
     if (noteFailures.length > 0) report.warnings.push(`Prices could not be downloaded for: ${noteFailures.join('; ')}`)
     const text = formatReport(report)
     if (snapshot) {
-      // Publishing the snapshot is the last step: stage it, save the report, then one rename.
+      // Stage the snapshot, save a report that says "about to be published", publish with one rename,
+      // and only then save the report that says "saved".
       // If anything before the rename fails, the previous snapshot is still the live one.
       const staged = await stageSnapshot(files, dataDir, snapshot)
       try {
-        await saveReport(files, dataDir, text)
+        await saveReport(files, dataDir, publishingReport(text))
         await staged.commit()
       } catch (error) {
         await staged.discard()
         throw error
+      }
+      // The snapshot is live from here on, so a failure must not reach the "kept untouched" answer below.
+      try {
+        await saveReport(files, dataDir, text)
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        const note = `WARNING: The new snapshot is live, but the report file could not be updated (${reason}). The next run will correct it.`
+        return { outcome: 'saved', text: `${text}\n${note}`, report }
       }
       return { outcome: 'saved', text, report }
     }

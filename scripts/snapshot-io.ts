@@ -56,6 +56,22 @@ export async function readSnapshot(files: FileOps, dir: string): Promise<Snapsho
   }
 }
 
+/** Like readSnapshot, but a file that is there and cannot be read is an error, not "no snapshot". */
+export async function readSnapshotStrictly(files: FileOps, dir: string): Promise<Snapshot | null> {
+  try {
+    await files.readFile(path.join(dir, SNAPSHOT_FILE))
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code && code !== 'ENOENT') throw error
+  }
+  return readSnapshot(files, dir)
+}
+
+/** The last saved report, or null if none can be read. */
+export async function readReport(files: FileOps, dir: string): Promise<string | null> {
+  return files.readFile(path.join(dir, REPORT_FILE)).catch(() => null)
+}
+
 export async function saveSnapshot(files: FileOps, dir: string, snapshot: Snapshot): Promise<void> {
   const staged = await stageSnapshot(files, dir, snapshot)
   await staged.commit()

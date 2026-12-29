@@ -347,11 +347,40 @@ export function assemble(input: Downloads): { snapshot: Snapshot | null; report:
   return { snapshot, report }
 }
 
+/** First line of a report once its snapshot is live. */
+export const SAVED_LINE = 'RESULT: snapshot ACCEPTED and saved.'
+/** First line while the snapshot is checked but not yet live: a report left like this is unfinished. */
+export const PUBLISHING_LINE = 'RESULT: snapshot accepted, about to be published.'
+
+/** The accepted report as it is kept on disk until the snapshot is live. */
+export function publishingReport(text: string): string {
+  return text.replace(SAVED_LINE, PUBLISHING_LINE)
+}
+
+/**
+ * What an unfinished report should say now, given the live snapshot (null = none readable).
+ * The refresh time tells the two apart: the market day can be the same for two saves.
+ */
+export function settledReport(unfinished: string, live: { marketDay: IsoDate; refreshedAt: string } | null): string {
+  const lines = unfinished.trimEnd().split('\n')
+  const value = (label: string) => lines.find((l) => l.startsWith(label))?.slice(label.length)
+  const marketDay = value('Market day (last completed US trading day): ')
+  const refreshedAt = value('Refresh time (UTC): ')
+  if (live && refreshedAt === live.refreshedAt) return [SAVED_LINE, ...lines.slice(1)].join('\n')
+  return [
+    'RESULT: the earlier refresh was interrupted before publishing.',
+    `Its snapshot (market day ${marketDay ?? 'unknown'}, refresh attempted ${refreshedAt ?? 'at an unknown time'}) did not go live.`,
+    ...(live
+      ? ['The live snapshot is:', `Market day (last completed US trading day): ${live.marketDay}`, `Refresh time (UTC): ${live.refreshedAt}`]
+      : ['There is no readable live snapshot.']),
+  ].join('\n')
+}
+
 /** Plain-text report for the person running the refresh. */
 export function formatReport(r: Report): string {
   const lines: string[] = []
   const list = (items: string[]) => (items.length === 0 ? 'none' : items.join(', '))
-  lines.push(r.accepted ? 'RESULT: snapshot ACCEPTED and saved.' : 'RESULT: snapshot REJECTED. The previous snapshot (if any) is kept.')
+  lines.push(r.accepted ? SAVED_LINE : 'RESULT: snapshot REJECTED. The previous snapshot (if any) is kept.')
   for (const f of r.failures) lines.push(`  FAILED: ${f}`)
   lines.push(`Market day (last completed US trading day): ${r.marketDay ?? 'unknown'}`)
   lines.push(`Refresh time (UTC): ${r.refreshedAt}`)
