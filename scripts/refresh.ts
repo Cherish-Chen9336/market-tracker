@@ -70,8 +70,11 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
           companyPrices.set(ticker, null)
           noteFailures.push(`${ticker}: ${error.message}`)
         } else {
-          companyPrices.set(ticker, null)
-          noteFailures.push(`${ticker}: ${error instanceof Error ? error.message : String(error)}`)
+          // The answer arrived but the reader refused it: damage, not "no price". Nothing is saved.
+          const problem = error instanceof Error ? error.message : String(error)
+          // A RangeError is a day stamp outside what a date can hold.
+          const kind = error instanceof RangeError ? `a bar has no readable date (${problem}).` : problem
+          throw new Error(`Damaged price answer for ${ticker}: ${kind}`, { cause: error })
         }
       }
     }
