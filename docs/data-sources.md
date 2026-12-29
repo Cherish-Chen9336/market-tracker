@@ -11,6 +11,7 @@ trouble:
 
 - A request that fails (server error, timeout, "too many requests") is tried up to 4 times in all: the first try and three retries, after waits of 5, 20 and 60 seconds.
 - If a "too many requests" answer (429) says how long to wait (`Retry-After`), that wait is used instead, but never more than 120 seconds.
+- If that answer comes on the last try of a download, the wait (same 120-second limit) is kept before the next download, whichever it is.
 - An explicit "no access" answer (403 or 451) stops the whole run at once: no retry, no further request.
 - A "not found" (404) is not retried and is not counted as a failure.
 - Three requests in a row that fail even after their retries stop the whole run.

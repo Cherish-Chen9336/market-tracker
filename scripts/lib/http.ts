@@ -32,7 +32,12 @@ export function parseRetryAfter(value: string | null, nowMs: number): number | n
   if (value === null) return null
   const text = value.trim()
   if (/^\d+$/.test(text)) return Number(text) * 1000
-  const at = Date.parse(text)
+  // Only the HTTP date forms: `Date.parse` alone also reads junk such as "in 2099" as a date.
+  const zoned = /^[A-Za-z]+, \d\d[ -][A-Za-z]{3}[ -](\d\d){1,2} \d\d:\d\d:\d\d GMT$/.test(text)
+  // The old "asctime" form names no zone but means GMT, so say so (or it is read as local time).
+  const unzoned = /^[A-Za-z]{3} [A-Za-z]{3} [ \d]\d \d\d:\d\d:\d\d \d{4}$/.test(text)
+  if (!zoned && !unzoned) return null
+  const at = Date.parse(unzoned ? `${text} GMT` : text)
   return Number.isFinite(at) ? Math.max(0, at - nowMs) : null
 }
 
@@ -136,7 +141,8 @@ export class PoliteClient {
       }
     }
     this.consecutiveFailures++
-    await this.sleep(this.pauseMs)
+    // A wait asked for on the last attempt still holds: the next download must not start before it is over.
+    await this.sleep(Math.max(this.pauseMs, Math.min(retryAfterMs ?? 0, MAX_RETRY_AFTER_MS)))
     throw new RefusedError(`Could not download ${url} after ${this.retryWaitsMs.length} retries (${lastProblem}).`)
   }
 }
