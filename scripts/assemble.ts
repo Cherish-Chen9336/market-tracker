@@ -349,8 +349,8 @@ export function assemble(input: Downloads): { snapshot: Snapshot | null; report:
 
 /** First line of a report once its snapshot is live. */
 export const SAVED_LINE = 'RESULT: snapshot ACCEPTED and saved.'
-/** First line while the snapshot is checked but not yet live: a report left like this is unfinished. */
-export const PUBLISHING_LINE = 'RESULT: snapshot accepted, about to be published.'
+/** First line saved before publishing, true before and after it: a report left like this is unfinished. */
+export const PUBLISHING_LINE = 'RESULT: snapshot accepted, publishing not yet confirmed.'
 
 /** The accepted report as it is kept on disk until the snapshot is live. */
 export function publishingReport(text: string): string {

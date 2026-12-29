@@ -23,8 +23,9 @@ are not known to the script, so on one a second refresh is simply allowed.
 The exchange rates are requested from 10 days before the first index day, so the first day
 always has a published rate on or before it.
 
-The report (`data/last-refresh-report.txt`) says "ACCEPTED and saved" only after the new snapshot is live; until then it says "about to be published".
+The report (`data/last-refresh-report.txt`) says "ACCEPTED and saved" only after the new snapshot is live; until then it says "publishing not yet confirmed" (which stays true if the final write fails after publishing).
 If a refresh is interrupted in between, the next run first rewrites that report: to "saved" if the new snapshot did go live, otherwise to "interrupted before publishing", with the market day and refresh time of the snapshot that is live.
+If that rewrite is not possible (the disk will not write, or `snapshot.json` exists but cannot be read), the run stops before downloading anything. To recover, fix the file or disk problem, or delete the unfinished report `data/last-refresh-report.txt`, then run again.
 
 ## 1. Prices and the S&P 500: Yahoo Finance chart feed
 

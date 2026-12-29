@@ -123,7 +123,7 @@ describe('the report never says "saved" for a snapshot that is not live', () => 
       const text = await report(dir)
       await expectTrueClaim(dir, at)
       expect((await readdir(dir)).sort(), at).toEqual([REPORT_FILE, SNAPSHOT_FILE])
-      expect(text, at).not.toContain('about to be published')
+      expect(text, at).not.toContain('publishing not yet confirmed')
       if (published) {
         seen.add('after the rename')
         expect(text.split('\n')[0], at).toBe(SAVED)
