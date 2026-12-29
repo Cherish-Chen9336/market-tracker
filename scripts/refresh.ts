@@ -1,11 +1,11 @@
 import path from 'node:path'
-import { assemble, formatReport, expectedMarketDay, isCompanyHolding, lastCompleteDay, publishingReport, PUBLISHING_LINE, settledReport, type Downloads } from './assemble.ts'
+import { assemble, formatReport, expectedMarketDay, isCompanyHolding, lastCompleteDay, newYorkClock, publishingReport, PUBLISHING_LINE, settledReport, type Downloads } from './assemble.ts'
 import { NotFoundError, PoliteClient, RefusedError } from './lib/http.ts'
 import { addDays, FX_LEAD_DAYS, historyStart } from './periods.ts'
 import { removeLeftovers, readReport, readSnapshot, readSnapshotStrictly, realFiles, REPORT_FILE, saveReport, stageSnapshot, type FileOps } from './snapshot-io.ts'
 import { fetchCompanies } from './sources/companies.ts'
 import { fetchRates } from './sources/fx.ts'
-import { fetchPrices, INDEX_PRICE_SYMBOL, INDEX_TOTAL_RETURN_SYMBOL, yahooSymbol, type PriceSeries } from './sources/prices.ts'
+import { DamagedAnswerError, fetchPrices, INDEX_PRICE_SYMBOL, INDEX_TOTAL_RETURN_SYMBOL, yahooSymbol, type PriceSeries } from './sources/prices.ts'
 import { fetchHoldings } from './sources/weights.ts'
 import type { Report } from './types.ts'
 
@@ -23,6 +23,10 @@ export interface RefreshResult {
   text: string
   report: Report | null
 }
+
+/** This many companies with a damaged price answer stop the run: the feed itself looks broken. */
+export const DAMAGED_COMPANIES_STOP = 3
+const inWords = (n: number) => ['zero', 'one', 'two', 'three', 'four', 'five'][n] ?? String(n)
 
 /** A run killed around publishing leaves a report that does not yet say what happened: say it now. */
 async function settleReport(files: FileOps, dir: string): Promise<void> {
@@ -56,6 +60,10 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
     return { outcome: 'skipped', text, report: null }
   }
 
+  // Kept outside the `try`, so that a run which stops later still names them.
+  const damaged = new Map<string, string>()
+  const damagedWarning = (ticker: string, kind: string, effect: string) => `${ticker}: damaged price answer: ${kind} ${effect}`
+
   try {
     const from = historyStart(lastCompleteDay(now))
     log('Company list and sectors...')
@@ -85,20 +93,29 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
           if (client.stopped) throw error
           companyPrices.set(ticker, null)
           noteFailures.push(`${ticker}: ${error.message}`)
-        } else {
-          // The answer arrived but the reader refused it: damage, not "no price". Nothing is saved.
-          const problem = error instanceof Error ? error.message : String(error)
-          // A RangeError is a day stamp outside what a date can hold.
-          const kind = error instanceof RangeError ? `a bar has no readable date (${problem}).` : problem
-          throw new Error(`Damaged price answer for ${ticker}: ${kind}`, { cause: error })
-        }
+        } else if (error instanceof DamagedAnswerError) {
+          // Nothing from a damaged answer is used: the company has no price, like any other without one.
+          companyPrices.set(ticker, null)
+          damaged.set(ticker, error.kind)
+          const { today } = newYorkClock(now)
+          if (error.afterYear9999 || (error.latestDay !== null && error.latestDay > today)) {
+            const day = error.afterYear9999 ? 'a year after 9999' : error.latestDay
+            throw new Error(`The damaged price answer for ${ticker} has a date in the future (${day}; today is ${today}).`, { cause: error })
+          }
+          if (damaged.size >= DAMAGED_COMPANIES_STOP) {
+            throw new Error(`The price answers for ${[...damaged.keys()].join(', ')} were damaged: ${inWords(DAMAGED_COMPANIES_STOP)} or more damaged answers stop the run.`, { cause: error })
+          }
+        } else throw error
       }
     }
     for (const f of noteFailures) log(`  note: ${f}`)
 
-    const downloads: Downloads = { now, list, holdings, indexPrice, indexTotalReturn, fx, companyPrices, requestsMade: client.requests }
+    const downloads: Downloads = { now, list, holdings, indexPrice, indexTotalReturn, fx, companyPrices, requestsMade: client.requests, damagedPrices: new Set(damaged.keys()) }
     const { snapshot, report } = assemble(downloads)
     if (noteFailures.length > 0) report.warnings.push(`Prices could not be downloaded for: ${noteFailures.join('; ')}`)
+    for (const [ticker, kind] of damaged) {
+      report.warnings.push(damagedWarning(ticker, kind, snapshot ? 'The company is shown as "no data".' : 'The company counts as one without a price.'))
+    }
     const text = formatReport(report)
     if (snapshot) {
       // Stage the snapshot, save a report that says "publishing not yet confirmed", publish with one rename,
@@ -127,7 +144,8 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     const stopped = error instanceof RefusedError
-    const text = `${stopped ? 'STOPPED' : 'FAILED'}: ${reason}\nThe previous snapshot (if any) is kept untouched. Requests made: ${client.requests}.`
+    const named = [...damaged].map(([ticker, kind]) => `\nWARNING: ${damagedWarning(ticker, kind, 'Nothing was saved.')}`).join('')
+    const text = `${stopped ? 'STOPPED' : 'FAILED'}: ${reason}${named}\nThe previous snapshot (if any) is kept untouched. Requests made: ${client.requests}.`
     await saveReport(files, dataDir, text).catch(() => undefined)
     return { outcome: 'stopped', text, report: null }
   }

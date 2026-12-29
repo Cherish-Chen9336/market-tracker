@@ -25,6 +25,8 @@ export interface Downloads {
   /** Price series by the list's ticker. null = the feed has nothing for that ticker. */
   companyPrices: Map<string, PriceSeries | null>
   requestsMade: number
+  /** Tickers whose price answer arrived damaged (their entry in `companyPrices` is null). */
+  damagedPrices?: Set<string>
 }
 
 /** New York date and clock for a moment: US markets are over for the day after 17:00 there (the close is 16:00). */
@@ -249,7 +251,11 @@ export function assemble(input: Downloads): { snapshot: Snapshot | null; report:
   for (const c of companies) {
     if (c.price === null) {
       const series = input.companyPrices.get(c.ticker)
-      const why = series === null || series === undefined ? 'the feed has no prices for it' : `its last price is not from ${marketDay}`
+      const why = input.damagedPrices?.has(c.ticker)
+        ? 'its price answer was damaged'
+        : series === null || series === undefined
+          ? 'the feed has no prices for it'
+          : `its last price is not from ${marketDay}`
       dropped.push({ what: 'company price', name: `${c.name} (${c.ticker})`, reason: `no price on the market day: ${why}`, weight: c.weight })
     }
   }

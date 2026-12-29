@@ -101,13 +101,63 @@ export function chartUrl(symbol: string, fromDate: IsoDate, now: Date): string {
   return `${CHART_HOST}${encodeURIComponent(symbol)}?period1=${period1}&period2=${period2}&interval=1d`
 }
 
+/**
+ * An answer that arrived and that the reader refused. It still tells the refresh which days its
+ * stamps name, so a date in the future is not lost along with the rest of the answer.
+ */
+export class DamagedAnswerError extends Error {
+  /** What is wrong, in one line, without the symbol. */
+  readonly kind: string
+  /** The latest day named by a readable stamp; null if there is none. */
+  readonly latestDay: IsoDate | null
+  /** A stamp lies after the year 9999, which cannot be written as an ordinary date. */
+  readonly afterYear9999: boolean
+
+  constructor(symbol: string, cause: unknown, json: unknown) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    const reason = message.startsWith(`${symbol}: `) ? message.slice(symbol.length + 2) : `the price answer is not laid out as expected (${message}).`
+    // The reason can quote the feed's own words: keep them on one line, short, and unable to read as a saved result.
+    const kind = reason.replace(/\s+/g, ' ').slice(0, 200).replaceAll('ACCEPTED', 'accepted')
+    super(`${symbol}: ${kind}`, { cause })
+    this.name = 'DamagedAnswerError'
+    this.kind = kind
+    const days = stampDays(json)
+    this.latestDay = days.latestDay
+    this.afterYear9999 = days.afterYear9999
+  }
+}
+
+/** The days named by every stamp that is a number, read as `parseChart` reads them (seconds, the chart's own offset). */
+function stampDays(json: unknown): { latestDay: IsoDate | null; afterYear9999: boolean } {
+  const result = (json as { chart?: { result?: { meta?: { gmtoffset?: unknown }; timestamp?: unknown }[] } } | null | undefined)?.chart?.result?.[0]
+  const given = result?.timestamp
+  const stamps: unknown[] = Array.isArray(given) ? given : given !== null && typeof given === 'object' ? Object.values(given) : [given]
+  const offset = result?.meta?.gmtoffset
+  const gmtoffset = typeof offset === 'number' && Number.isFinite(offset) ? offset : 0
+  let latestDay: IsoDate | null = null
+  let afterYear9999 = false
+  for (const stamp of stamps) {
+    if (typeof stamp !== 'number') continue
+    const date = toDate(stamp, gmtoffset)
+    if (date === null) {
+      // Too large to be a date: in the future if positive, plain damage if negative.
+      if (stamp > 0) afterYear9999 = true
+    } else if (latestDay === null || date > latestDay) latestDay = date
+  }
+  return { latestDay, afterYear9999 }
+}
+
 export async function fetchPrices(client: PoliteClient, symbol: string, fromDate: IsoDate, now: Date): Promise<PriceSeries> {
   const text = await client.getText(chartUrl(symbol, fromDate, now))
   let json: unknown
   try {
-    json = JSON.parse(text)
-  } catch {
-    throw new Error(`${symbol}: the price answer is not readable data.`)
+    try {
+      json = JSON.parse(text)
+    } catch {
+      throw new Error(`${symbol}: the price answer is not readable data.`)
+    }
+    return parseChart(json, symbol)
+  } catch (error) {
+    throw new DamagedAnswerError(symbol, error, json)
   }
-  return parseChart(json, symbol)
 }

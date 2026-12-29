@@ -96,24 +96,36 @@ describe('a whole refresh with a damaged answer for one small company', () => {
     return runRefresh({ client, dataDir: dir, now: new Date('2026-12-24T14:00:00Z'), force: true })
   }
 
-  const expectRefused = async (change: (r: Result) => void, reason: RegExp) => {
+  /** Saved, with TCC (and only TCC) shown as having no price, and warned about. */
+  const expectNoData = async (change: (r: Result) => void, reason: RegExp) => {
     const result = await run(change)
-    expect(result.outcome).toBe('stopped')
-    expect(result.text).toContain('TCC')
+    expect(result.outcome).toBe('saved')
+    expect(result.report?.unpriced.map((u) => u.ticker)).toEqual(['TCC'])
+    expect(result.report?.warnings.join('\n')).toContain('TCC')
     expect(result.text).toMatch(reason)
-    expect(await readdir(dir)).toEqual([REPORT_FILE])
   }
 
-  it.each(noDays)('does not save when the day list is %s', async (_name, change) => {
-    await expectRefused(change, /do not line up/)
+  const badAt = (where: string, bad: number) => (r: Result) => {
+    const stamps = r.timestamp as unknown[]
+    stamps[where === 'first' ? 0 : where === 'last' ? stamps.length - 1 : stamps.length - 5] = bad
+  }
+
+  it.each(noDays)('1.4 shows no data when the day list is %s', async (_name, change) => {
+    await expectNoData(change, /do not line up/)
   })
 
-  describe.each(badStamps)('a day stamp %s', (_name, bad) => {
-    it.each(['first', 'middle', 'last'])('does not save when it is the %s one', async (where) => {
-      await expectRefused((r) => {
-        const stamps = r.timestamp as unknown[]
-        stamps[where === 'first' ? 0 : where === 'last' ? stamps.length - 1 : stamps.length - 5] = bad
-      }, /no readable date/)
+  describe.each(['first', 'middle', 'last'])('a day stamp in milliseconds as the %s one', (where) => {
+    it('1.12 does not save a positive one: it is a date in the future', async () => {
+      const result = await run(badAt(where, T0 * 1000))
+      expect(result.outcome).not.toBe('saved')
+      expect(result.text).toContain('TCC')
+      expect(result.text).toMatch(/no readable date/)
+      expect(result.text).toContain('date in the future')
+      expect(await readdir(dir)).toEqual([REPORT_FILE])
+    })
+
+    it('1.12 shows no data for a negative one', async () => {
+      await expectNoData(badAt(where, -T0 * 1000), /no readable date/)
     })
   })
 
