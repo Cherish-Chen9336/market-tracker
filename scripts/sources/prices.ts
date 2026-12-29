@@ -47,8 +47,9 @@ export function parseChart(json: unknown, symbol: string): PriceSeries {
     | undefined
   if (!result) throw new Error(`${symbol}: the price answer has no result.`)
   const timestamps = result.timestamp
-  const closes = result.indicators?.quote?.[0]?.close
-  if (!timestamps || !closes) return { symbol, rows: [], droppedRows: 0, lastBarDate: null }
+  if (!timestamps) return { symbol, rows: [], droppedRows: 0, lastBarDate: null }
+  // No close array at all is read as every bar having an empty close, so the dates are still seen.
+  const closes = result.indicators?.quote?.[0]?.close ?? timestamps.map(() => null)
   if (timestamps.length !== closes.length) throw new Error(`${symbol}: dates and prices do not line up.`)
   const gmtoffset = result.meta?.gmtoffset ?? 0
   // Every bar's date is checked on its own, whatever its close is: a future-dated bar with an
