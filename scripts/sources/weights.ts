@@ -51,6 +51,8 @@ export function parseHoldings(xlsx: Buffer): Holdings {
   const currencyCol = col('Local Currency')
   const holdings: Holding[] = []
   for (const row of rows.slice(headerIndex + 1)) {
+    // A wholly blank row only separates: holdings may follow it.
+    if (Object.values(row).every((v) => v.trim() === '')) continue
     const weightText = (row[weightCol] ?? '').trim()
     const ticker = (row[tickerCol] ?? '').trim()
     if (weightText === '') {
