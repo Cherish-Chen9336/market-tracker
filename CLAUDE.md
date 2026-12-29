@@ -67,6 +67,10 @@ from real data is shared by a private link.
   weight under 0.5% with the 50 largest all priced, a sector for every
   company, no future dates). Otherwise keep the last good snapshot and
   report why. The index cross-check is a warning, not a gate.
+- **A damaged price download:** for one or two companies, they are shown as
+  "no data" with a warning, if every gate still passes; three or more, a date
+  in the future inside a damaged answer, or a damaged index download stop the
+  refresh and keep the last good snapshot.
 - The page always shows the market day of its data and the refresh time.
 - A missing price is shown as "no data", never estimated.
 
