@@ -4,6 +4,7 @@ import { existsSync, readFileSync, renameSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { embedJson } from './scripts/embed.ts'
+import { dataStamp, STAMP_NAME } from './scripts/stamp.ts'
 
 // The single-file plugin writes dist/index.html; give it the project's name.
 const renameOutput = (): Plugin => ({
@@ -20,12 +21,19 @@ const renameOutput = (): Plugin => ({
 const REAL = 'data/snapshot.json'
 const SAMPLE = 'tests/fixtures/sample-heatmap.json'
 const isSample = !existsSync(REAL)
-const snapshotText = embedJson(JSON.parse(readFileSync(isSample ? SAMPLE : REAL, 'utf8')))
+const snapshot = JSON.parse(readFileSync(isSample ? SAMPLE : REAL, 'utf8'))
+const snapshotText = embedJson(snapshot)
+
+// A plain mark in the page's head saying which data it was built from (read by the automatic run).
+const markData = (): Plugin => ({
+  name: 'mark-data',
+  transformIndexHtml: () => [{ tag: 'meta', attrs: { name: STAMP_NAME, content: dataStamp(isSample ? null : snapshot) }, injectTo: 'head' }],
+})
 
 // One self-contained HTML file: dist/market-tracker.html (opens offline).
 export default defineConfig({
   define: { __SNAPSHOT__: snapshotText, __IS_SAMPLE__: JSON.stringify(isSample) },
-  plugins: [react(), viteSingleFile(), renameOutput()],
+  plugins: [react(), markData(), viteSingleFile(), renameOutput()],
   build: {
     modulePreload: false,
     rollupOptions: { input: 'index.html', output: { entryFileNames: 'market-tracker.js' } },

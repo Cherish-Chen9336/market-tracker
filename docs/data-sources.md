@@ -27,6 +27,32 @@ The report (`data/last-refresh-report.txt`) says "ACCEPTED and saved" only after
 If a refresh is interrupted in between, the next run first rewrites that report: to "saved" if the new snapshot did go live, otherwise to "interrupted before publishing", with the market day and refresh time of the snapshot that is live.
 If that rewrite is not possible (the disk will not write, or `snapshot.json` exists but cannot be read), the run stops before downloading anything. To recover, fix the file or disk problem, or delete the unfinished report `data/last-refresh-report.txt`, then run again.
 
+## The automatic run (`npm run auto`)
+
+`npm run auto -- --shown-day=YYYY-MM-DD` is made for a run that nobody is watching. The day is
+the market day the page already shows. It is not yet used on a timetable.
+
+It ends in one of three ways, written with the reason to `dist/auto/status.txt`:
+
+- **PUBLISH:** there was a newer trading day, it passed every check, and the page is ready at `dist/auto/market-tracker.html`.
+- **NOTHING NEW:** the page already shows the latest completed trading day. No full download, no page.
+- **STOPPED:** something did not pass. No page.
+
+**Nothing new** is decided by one request: the last ten days of the S&P 500 from Yahoo, through
+the same polite client (a temporary fault is retried). The latest day with a price that is
+completely over in New York is compared with the shown day. If it is earlier than the shown day,
+the two disagree and the run stops. It also stops if the data folder already holds a snapshot
+for that day, so nothing is downloaded twice.
+
+**The gate.** If the day is newer, the ordinary refresh runs with all its checks. A page is made
+ready only if the refresh saved, the saved snapshot is for that day and from this run, the build
+succeeded, and the mark in the built page (a hidden line saying which data it was built from)
+appears exactly once and matches that snapshot's day, refresh time and fingerprint (sha256: two
+files with the same fingerprint are the same).
+
+If `--shown-day` is missing or is not a real date, the command prints why and does nothing at
+all, so files from an earlier run stay where they are.
+
 ## 1. Prices and the S&P 500: Yahoo Finance chart feed
 
 - **Module:** `scripts/sources/prices.ts`
