@@ -30,7 +30,8 @@ If that rewrite is not possible (the disk will not write, or `snapshot.json` exi
 ## The automatic run (`npm run auto`)
 
 `npm run auto -- --shown-day=YYYY-MM-DD` is made for a run that nobody is watching. The day is
-the market day the page already shows. It is not yet used on a timetable.
+the market day the page already shows. The owner has approved a weekly timetable for it (Saturdays,
+after Friday's US close).
 
 It ends in one of three ways, written with the reason to `dist/auto/status.txt`:
 
@@ -69,7 +70,7 @@ all, so files from an earlier run stay where they are.
 - **Address:** `https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx` (the file behind the download button on the fund's page).
 - **What we take:** the table of holdings: name, ticker, weight (percent of the fund), currency, and the "as of" date. We do not use the sector column (it is empty in the file). Cash and other rows that are not companies are dropped and reported.
 - **How often:** once per refresh (one request). The file is for the previous trading day or earlier.
-- **Terms (the notice inside the file, read 2026-12-24):** "The whole or any part of this work may not be reproduced, copied or transmitted or any of its contents disclosed to third parties without SSGA's express written consent." Also: third-party data providers give no warranty of accuracy. Downloading the file for one's own reading is what it is offered for; passing its contents on is not allowed. So: the weights are used only inside this private tool and are never committed, published or shared.
+- **Terms (the notice inside the file, read 2026-12-24):** "The whole or any part of this work may not be reproduced, copied or transmitted or any of its contents disclosed to third parties without SSGA's express written consent." Also: third-party data providers give no warranty of accuracy. Downloading the file for one's own reading is what it is offered for; passing its contents on is not allowed. The weights are never committed to the repository, but the built page holds them and can be opened by anyone who has its link; the owner gives the link to one or two friends. We have no consent from SSGA for this.
 - **Meaning:** the weight is the holding's share of the SPY fund, a close stand-in for its share of the index (S&P does not publish index weights freely). The app labels it "share of the S&P 500 (SPY fund weight, as of <date>)".
 
 ## 3. Company list and sectors: `datasets/s-and-p-500-companies`

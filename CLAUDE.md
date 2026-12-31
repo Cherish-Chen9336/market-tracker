@@ -127,6 +127,11 @@ from real data is shared by a private link.
 - The built page opens with the network off; the heatmap and simulator show the past-data note, and the compound screen shows its own note.
 - After a data refresh: the script's report is read, warnings are followed
   up, and the market day on the page matches the report.
+- The automatic run does not repeat the checks done by hand (the privacy check
+  and opening the page offline). The privacy check made when the code was
+  pushed stands, because the run changes no file, and the program's own data
+  checks and fingerprint check apply. At the next session the lead reads the
+  run's status, follows up warnings and checks the page.
 
 ## Deploy
 
@@ -136,6 +141,10 @@ from real data is shared by a private link.
   created. The owner alone decides who receives the link.
 - **The repository:** `market-tracker` on GitHub, public, code only. GitHub
   Pages stays off. Push after the release checks pass.
+- **Automatic run:** a weekly timed run, approved by the owner, may republish
+  the page with nobody present. It uploads only the file that `npm run auto`
+  hands over after the result PUBLISH, and changes nothing else about the page
+  (link, title, sharing).
 
 ## Accessibility
 
