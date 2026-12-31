@@ -54,7 +54,7 @@ const sha = (data: string | Buffer) => createHash('sha256').update(data).digest(
 const page = (...marks: string[]) =>
   `<!doctype html><html><head>${marks.map((m) => `<meta name="market-tracker-data" content="${m}">`).join('')}</head><body>Zürich</body></html>`
 
-const KEYS = ['shown-day', 'run-started-utc', 'result', 'reason', 'market-latest-day', 'requests', 'commit', 'snapshot-sha256', 'page-sha256']
+const KEYS = ['shown-day', 'run-started-utc', 'result', 'reason', 'market-latest-day', 'requests', 'warnings', 'commit', 'snapshot-sha256', 'page-sha256']
 
 let root: string
 let dataDir: string
@@ -440,6 +440,64 @@ describe('the ready page and the status file', () => {
     })
     await expectNoPage(r)
     expect(r.status.reason).toBe('the build failed (cannot open ./index.html from .)')
+    expect(r.result.text).not.toContain(root)
+  })
+})
+
+describe('the warnings line', () => {
+  /** The smallest company's price answer arrives wrongly shaped (the others are fine). */
+  const damagedSmallest: Hook = (url) => (url.includes('/chart/TCC?') ? new Response('{}') : undefined)
+
+  it('a clean PUBLISH: warnings: 0', async () => {
+    const r = await run('2026-12-22')
+    expect(r.result.outcome).toBe('publish')
+    expect(r.status.warnings).toBe('0')
+  })
+
+  it('a PUBLISH with one damaged price answer: warnings: 1, naming the company', async () => {
+    const r = await run('2026-12-22', { hook: damagedSmallest })
+    expect(r.result.outcome).toBe('publish')
+    expect(r.status.warnings).toMatch(/^1; TCC: damaged price answer: .*shown as "no data"\.$/)
+  })
+
+  it('NOTHING NEW and a STOPPED run that never refreshed: warnings: 0', async () => {
+    expect((await run('2026-12-23')).status.warnings).toBe('0')
+    expect((await run('2026-12-24')).status.warnings).toBe('0')
+  })
+
+  it('a run STOPPED after the refresh keeps its warnings', async () => {
+    const r = await run('2026-12-22', {
+      hook: damagedSmallest,
+      build: () => {
+        throw new Error('type error')
+      },
+    })
+    await expectNoPage(r)
+    expect(r.status.warnings).toMatch(/^1; TCC: damaged price answer/)
+  })
+
+  it('a refresh stopped by three damaged answers still names them', async () => {
+    const r = await run('2026-12-22', { hook: (url) => (/\/chart\/T(CA|CB|CC)\?/.test(url) ? new Response('{}') : undefined) })
+    await expectNoPage(r)
+    expect(r.status.warnings).toMatch(/^3; TCA: damaged .*Nothing was saved\. TCB: damaged .*TCC: damaged /)
+  })
+
+  it('a warning with a line break in it stays on one line, without the project folder', async () => {
+    // The refresh's own warning after saving: the report file cannot be updated, with a two-line reason.
+    let reportWrites = 0
+    const r = await run('2026-12-22', {
+      hook: damagedSmallest,
+      files: {
+        ...realAutoFiles,
+        writeFile: async (file, text) => {
+          if (file.includes('last-refresh-report.txt') && ++reportWrites === 2) throw new Error(`cannot write ${file}\nshown-day: 2000-01-01`)
+          await realAutoFiles.writeFile(file, text)
+        },
+      },
+    })
+    expect(r.result.outcome).toBe('publish')
+    expect(r.result.text.split('\n')).toHaveLength(11)
+    expect(r.status.warnings).toMatch(/^2; TCC: damaged .*\. The new snapshot is live, .*shown-day: 2000-01-01/)
     expect(r.result.text).not.toContain(root)
   })
 })

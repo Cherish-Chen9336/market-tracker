@@ -6,7 +6,7 @@
  */
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { lastCompleteDay } from './assemble.ts'
+import { formatReport, lastCompleteDay } from './assemble.ts'
 import type { PoliteClient } from './lib/http.ts'
 import { addDays } from './periods.ts'
 import { runRefresh, type RefreshResult } from './refresh.ts'
@@ -74,6 +74,17 @@ function whyNotSaved(result: RefreshResult): string {
   return `the refresh did not save (${result.outcome}): ${failures.length > 0 ? failures.join('; ') : result.text.split('\n')[0]}`
 }
 
+/**
+ * Every warning of a refresh: the report's own, and those only its text carries
+ * (damaged answers when the refresh stopped; a report file that could not be updated).
+ */
+function warningsOf({ report, text }: RefreshResult): string[] {
+  if (!report) return text.split('\n').flatMap((line) => (line.startsWith('WARNING: ') ? [line.slice('WARNING: '.length)] : []))
+  // Cut at each new warning, not at each line: a reason inside one may have a line break.
+  const added = text.slice(formatReport(report).length).split(/^WARNING: /m).slice(1)
+  return [...report.warnings, ...added]
+}
+
 export async function runAuto(options: AutoOptions): Promise<AutoResult> {
   const { client, dataDir, distDir, shownDay } = options
   const files = options.files ?? realAutoFiles
@@ -93,6 +104,7 @@ export async function runAuto(options: AutoOptions): Promise<AutoResult> {
   let latest: string | null = null
   let snapshotSha: string | null = null
   let pageSha: string | null = null
+  let warnings: string[] = []
 
   const decide = async (): Promise<[Verdict, string]> => {
     try {
@@ -115,6 +127,7 @@ export async function runAuto(options: AutoOptions): Promise<AutoResult> {
     }
 
     const refresh = await runRefresh({ client, dataDir, now, files, log })
+    warnings = warningsOf(refresh)
     if (refresh.outcome !== 'saved') return ['STOPPED', whyNotSaved(refresh)]
 
     // Safeguard 2: the saved snapshot is this run's, and the built page was built from exactly it.
@@ -153,15 +166,18 @@ export async function runAuto(options: AutoOptions): Promise<AutoResult> {
   }
 
   const projectDir = path.dirname(path.resolve(distDir))
+  // For the status: one line, with the project folder shown as ".".
+  const shown = (text: string) => oneLine(text.replaceAll(projectDir, '.'))
   const statusText = () =>
     [
       'market-tracker automatic run: status',
       `shown-day: ${verdict === 'PUBLISH' ? latest : shownDay}`,
       `run-started-utc: ${now.toISOString()}`,
       `result: ${verdict}`,
-      `reason: ${oneLine(reason.replaceAll(projectDir, '.'))}`,
+      `reason: ${shown(reason)}`,
       `market-latest-day: ${latest ?? 'unknown'}`,
       `requests: ${client.requests}`,
+      `warnings: ${warnings.length > 0 ? `${warnings.length}; ${shown(warnings.join(' '))}` : '0'}`,
       `commit: ${options.commit}`,
       `snapshot-sha256: ${snapshotSha ?? 'none'}`,
       `page-sha256: ${pageSha ?? 'none'}`,
